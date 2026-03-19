@@ -50,11 +50,9 @@ private final class NonActivatingDraggablePanel: NSPanel {
 
         if clickDistanceFromTop <= Self.dragHandleHeight {
             performDrag(with: event)
-        } else {
-            // Forward to super so the NSHostingView (and its SwiftUI ScrollView)
-            // receives the mouse event for scrolling and text selection.
-            super.mouseDown(with: event)
         }
+        // Body clicks are intentionally swallowed — forwarding to super can
+        // steal focus from the target app and disrupt AX text insertion.
     }
 }
 

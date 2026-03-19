@@ -16,11 +16,15 @@ import os
 final class AudioDuckingService: @unchecked Sendable {
     private let lock = NSLock()
     private var _originalVolume: Float?
+    private var _duckedVolume: Float?
     private var _fadeTask: Task<Void, Never>?
     private var _pausedApps: [String] = []
     private var _volumeControlAvailable = false
     private var _ddcOriginalVolume: Float?
+    private var _ddcDuckedVolume: Float?
     private var _ddcDucked = false
+    /// Incremented on every duck/unduck to cancel stale fade loops.
+    private var _fadeGeneration: Int = 0
 
     // MARK: - DDC (BetterDisplay)
 
@@ -48,7 +52,15 @@ final class AudioDuckingService: @unchecked Sendable {
             .compactMap { Float($0.trimmingCharacters(in: .whitespaces)) }
         guard let firstVolume = parts.first, firstVolume > 0 else { return false }
 
-        let targetVolume = firstVolume * max(0.0, min(1.0, targetFraction))
+        // Use stored original if available (survives mid-fade re-ducks)
+        lock.lock()
+        let baseVolume = _ddcOriginalVolume ?? firstVolume
+        if _ddcOriginalVolume == nil {
+            _ddcOriginalVolume = firstVolume
+        }
+        lock.unlock()
+
+        let targetVolume = baseVolume * max(0.0, min(1.0, targetFraction))
         let targetString = String(format: "%.4f", targetVolume)
 
         guard runBetterDisplay(args: ["set", "-volume=\(targetString)"]) != nil else {
@@ -56,23 +68,67 @@ final class AudioDuckingService: @unchecked Sendable {
         }
 
         lock.lock()
-        _ddcOriginalVolume = firstVolume
+        _ddcDuckedVolume = targetVolume
         _ddcDucked = true
         lock.unlock()
         return true
     }
 
     /// Restore DDC monitor volume to what it was before ducking.
-    func unduckViaDDC() {
+    /// - Parameter fadeInDuration: Seconds over which to fade volume back up.
+    ///   DDC commands are slower than CoreAudio (process spawn per step),
+    ///   so we use ~15 steps regardless of duration.
+    func unduckViaDDC(fadeInDuration: TimeInterval = 1.5) {
         lock.lock()
         let original = _ddcOriginalVolume
-        _ddcOriginalVolume = nil
+        let duckedVolume = _ddcDuckedVolume
+        // Don't clear _ddcOriginalVolume yet — if fade is cancelled by a new duck,
+        // the true original must survive. Cleared on fade completion only.
+        _ddcDuckedVolume = nil
         _ddcDucked = false
+        _fadeGeneration += 1
+        let myGeneration = _fadeGeneration
         lock.unlock()
 
         guard let original, Self.isBetterDisplayInstalled() else { return }
-        let targetString = String(format: "%.4f", original)
-        _ = runBetterDisplay(args: ["set", "-volume=\(targetString)"])
+
+        let startVolume = duckedVolume ?? 0
+        let steps = 15
+        let stepInterval = fadeInDuration / Double(steps)
+
+        Log.ducking.info("unduck: strategy=DDC fade from \(startVolume) to \(original) over \(fadeInDuration)s (\(steps) steps)")
+
+        DispatchQueue.global(qos: .userInteractive).async { [weak self] in
+            for step in 1...steps {
+                // Bail if a new duck/unduck started
+                guard let self else { return }
+                self.lock.lock()
+                let stillCurrent = self._fadeGeneration == myGeneration
+                self.lock.unlock()
+                guard stillCurrent else {
+                    Log.ducking.info("unduck: DDC fade cancelled at step \(step)/\(steps)")
+                    return
+                }
+
+                let progress = Float(step) / Float(steps)
+                let eased = progress * progress * (3.0 - 2.0 * progress)
+                let volume = startVolume + (original - startVolume) * eased
+                let volumeString = String(format: "%.4f", volume)
+                _ = self.runBetterDisplay(args: ["set", "-volume=\(volumeString)"])
+                if step < steps {
+                    Thread.sleep(forTimeInterval: stepInterval)
+                }
+            }
+            // Fade completed — safe to clear the true original
+            if let self {
+                self.lock.lock()
+                if self._fadeGeneration == myGeneration {
+                    self._ddcOriginalVolume = nil
+                }
+                self.lock.unlock()
+            }
+            Log.ducking.info("unduck: DDC fade complete")
+        }
     }
 
     @discardableResult
@@ -93,8 +149,8 @@ final class AudioDuckingService: @unchecked Sendable {
         return String(data: data, encoding: .utf8)
     }
 
-    private static let fadeSteps = 10
-    private static let fadeStepDuration: TimeInterval = 0.03
+    private static let defaultFadeDuration: TimeInterval = 0.3
+    private static let fadeStepInterval: TimeInterval = 0.03
 
     private static let musicApps: [(name: String, pause: String, resume: String, state: String)] = [
         ("Spotify",
@@ -116,10 +172,14 @@ final class AudioDuckingService: @unchecked Sendable {
     func duck(to targetFraction: Float, useDDC: Bool = true) {
         lock.lock()
         _fadeTask?.cancel()
+        _fadeGeneration += 1 // cancel any in-progress fade
         _pausedApps = []
         _volumeControlAvailable = false
+        _duckedVolume = nil
         _ddcDucked = false
-        _ddcOriginalVolume = nil
+        // NOTE: _ddcOriginalVolume and _originalVolume are NOT cleared here.
+        // They persist across duck/unduck cycles so mid-fade re-ducks don't
+        // lose the true original volume. Cleared on fade completion only.
 
         if let deviceID = defaultOutputDeviceID(),
            let currentVolume = getVolume(deviceID: deviceID)
@@ -129,9 +189,13 @@ final class AudioDuckingService: @unchecked Sendable {
             if _originalVolume == nil {
                 _originalVolume = currentVolume
             }
-            let targetVolume = currentVolume * max(0.0, min(1.0, targetFraction))
+            let baseVolume = _originalVolume ?? currentVolume
+            let targetVolume = baseVolume * max(0.0, min(1.0, targetFraction))
+            _duckedVolume = targetVolume
             let startVolume = currentVolume
             lock.unlock()
+
+            Log.ducking.info("duck: strategy=CoreAudio from=\(startVolume) to=\(targetVolume) device=\(deviceID)")
 
             let task = Task.detached { [weak self] in
                 guard let self else { return }
@@ -158,39 +222,65 @@ final class AudioDuckingService: @unchecked Sendable {
     }
 
     /// Restore volume or resume paused music apps.
-    func unduck() {
+    /// - Parameter fadeInDuration: Duration in seconds for the volume fade-in.
+    ///   Longer values produce a gentler return (useful for AirPods after long sessions).
+    func unduck(fadeInDuration: TimeInterval = 1.5) {
         lock.lock()
         _fadeTask?.cancel()
+        _fadeGeneration += 1
+        let myGeneration = _fadeGeneration
 
         if _volumeControlAvailable, let originalVolume = _originalVolume,
            let deviceID = defaultOutputDeviceID()
         {
             // Reverse strategy 1: fade CoreAudio volume back up
-            let currentVolume = getVolume(deviceID: deviceID) ?? originalVolume
-            _originalVolume = nil
+            let startVolume = _duckedVolume ?? getVolume(deviceID: deviceID) ?? originalVolume
+            // Don't clear _originalVolume yet — cleared on fade completion only.
+            _duckedVolume = nil
             _volumeControlAvailable = false
             lock.unlock()
 
-            let task = Task.detached { [weak self] in
+            Log.ducking.info(
+                "unduck: strategy=CoreAudio start=\(startVolume) end=\(originalVolume) duration=\(fadeInDuration)s"
+            )
+
+            setVolume(deviceID: deviceID, volume: startVolume)
+
+            let steps = max(1, Int(fadeInDuration / Self.fadeStepInterval))
+            let stepInterval = Self.fadeStepInterval
+            let capturedStart = startVolume
+            let capturedEnd = originalVolume
+            DispatchQueue.global(qos: .userInteractive).async { [weak self] in
+                for step in 1...steps {
+                    guard let self else { return }
+                    self.lock.lock()
+                    let stillCurrent = self._fadeGeneration == myGeneration
+                    self.lock.unlock()
+                    guard stillCurrent else { return }
+
+                    let progress = Float(step) / Float(steps)
+                    let eased = progress * progress * (3.0 - 2.0 * progress)
+                    let volume = capturedStart + (capturedEnd - capturedStart) * eased
+                    self.setVolume(deviceID: deviceID, volume: volume)
+                    Thread.sleep(forTimeInterval: stepInterval)
+                }
                 guard let self else { return }
-                await self.fadeVolume(
-                    deviceID: deviceID,
-                    from: currentVolume,
-                    to: originalVolume
-                )
+                self.setVolume(deviceID: deviceID, volume: capturedEnd)
+                self.lock.lock()
+                if self._fadeGeneration == myGeneration {
+                    self._originalVolume = nil
+                }
+                self.lock.unlock()
             }
-
-            lock.lock()
-            _fadeTask = task
-            lock.unlock()
         } else if _ddcDucked {
-            // Reverse strategy 2: restore DDC monitor volume
+            // Reverse strategy 2: restore DDC monitor volume with fade
             _originalVolume = nil
             _volumeControlAvailable = false
             lock.unlock()
-            unduckViaDDC()
+            unduckViaDDC(fadeInDuration: fadeInDuration)
         } else {
             // Reverse strategy 3: resume paused music apps
+            Log.ducking.info("unduck: strategy=MusicApps (instant)")
             _originalVolume = nil
             _volumeControlAvailable = false
             let appsToResume = _pausedApps
@@ -252,10 +342,11 @@ final class AudioDuckingService: @unchecked Sendable {
     private func fadeVolume(
         deviceID: AudioDeviceID,
         from startVolume: Float,
-        to endVolume: Float
+        to endVolume: Float,
+        duration: TimeInterval = 0.3
     ) async {
-        let steps = Self.fadeSteps
-        let stepDuration = Self.fadeStepDuration
+        let stepDuration = Self.fadeStepInterval
+        let steps = max(1, Int(duration / stepDuration))
 
         for step in 1...steps {
             guard !Task.isCancelled else { return }

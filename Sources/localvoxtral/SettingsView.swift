@@ -286,6 +286,20 @@ private struct DictationSettingsPane: View {
                             )
                         }
                     }
+
+                    SettingsFieldRow(title: "Fade-in duration") {
+                        HStack(spacing: 8) {
+                            Slider(
+                                value: $settings.audioDuckingFadeInDuration,
+                                in: 0.3...5.0,
+                                step: 0.1
+                            )
+                            Text(String(format: "%.1fs", settings.audioDuckingFadeInDuration))
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 36, alignment: .trailing)
+                        }
+                    }
                 }
             }
 

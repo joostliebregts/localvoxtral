@@ -905,7 +905,7 @@ final class DictationViewModel {
         isDictating = false
         EscapeCancelHandler.isDictatingRef = false
         escapeCancelHandler.stop()
-        audioDucker.unduck()
+        audioDucker.unduck(fadeInDuration: settings.audioDuckingFadeInDuration)
         activeIndicator.hide()
 
         guard finalizeRemainingAudio else {
