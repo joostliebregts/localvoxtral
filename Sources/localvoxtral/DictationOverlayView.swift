@@ -108,14 +108,6 @@ struct DictationOverlayView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // Drag handle — subtle grip indicator
-            RoundedRectangle(cornerRadius: 2)
-                .fill(Color.primary.opacity(0.15))
-                .frame(width: 36, height: 4)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 2)
-                .padding(.bottom, -4)
-
             HStack(alignment: .center, spacing: 6) {
                 Text(phaseTitle)
                     .font(.system(size: 11, weight: .semibold))

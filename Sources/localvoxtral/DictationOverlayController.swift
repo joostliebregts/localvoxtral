@@ -61,7 +61,10 @@ final class DictationOverlayController {
         panel.hasShadow = false
         panel.level = .statusBar
         panel.hidesOnDeactivate = false
-        panel.ignoresMouseEvents = false
+        // Default: ignore mouse events so clicks pass through to the app below.
+        // The panel is made draggable via enableDragging()/disableDragging()
+        // which temporarily accepts mouse events during an Option+drag.
+        panel.ignoresMouseEvents = true
         panel.isMovableByWindowBackground = true
         panel.isMovable = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
