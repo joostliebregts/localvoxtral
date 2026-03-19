@@ -155,7 +155,8 @@ struct DictationOverlayView: View {
                 }
                 .frame(
                     maxWidth: .infinity,
-                    minHeight: minimumBodyTextHeight
+                    minHeight: minimumBodyTextHeight,
+                    maxHeight: 280
                 )
                 .onChange(of: text) { _, _ in
                     withAnimation(.easeOut(duration: 0.15)) {
