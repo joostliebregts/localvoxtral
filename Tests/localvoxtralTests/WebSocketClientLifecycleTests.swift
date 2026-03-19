@@ -427,5 +427,192 @@ final class WebSocketClientLifecycleTests: XCTestCase {
             return
         }
     }
+
+    // MARK: - Sequential Disconnect/Reconnect Cycles
+
+    func testRealtimeFiveSequentialDisconnectReconnectCycles() {
+        let client = RealtimeAPIWebSocketClient()
+        let collector = EventCollector()
+        client.setEventHandler { collector.append($0) }
+
+        // Verify clean initial state
+        let initial = client.debugStateSnapshot()
+        XCTAssertFalse(initial.isConnected)
+        XCTAssertFalse(initial.hasPingTimer)
+        XCTAssertFalse(initial.hasSessionReadyTimer)
+        XCTAssertEqual(initial.pendingMessageCount, 0)
+
+        for cycle in 1...5 {
+            let (session, task) = makeWebSocketTask()
+            defer {
+                task.cancel()
+                session.invalidateAndCancel()
+            }
+
+            // Prime connected state
+            client.debugPrimeConnectedStateForTesting(task: task)
+
+            let connected = client.debugStateSnapshot()
+            XCTAssertTrue(connected.isConnected, "Cycle \(cycle): should be connected after prime")
+            XCTAssertTrue(connected.hasPingTimer, "Cycle \(cycle): ping timer should be active")
+            XCTAssertTrue(connected.hasSessionReadyTimer, "Cycle \(cycle): session ready timer should be active")
+            XCTAssertEqual(connected.pendingMessageCount, 1, "Cycle \(cycle): should have pending messages")
+
+            // Simulate disconnect
+            client.debugHandleTerminalSocketErrorForTesting(task: task, errorMessage: "disconnect \(cycle)")
+
+            let disconnected = client.debugStateSnapshot()
+            XCTAssertFalse(disconnected.isConnected, "Cycle \(cycle): should be disconnected after error")
+            XCTAssertFalse(disconnected.hasPingTimer, "Cycle \(cycle): ping timer should be cleared")
+            XCTAssertFalse(disconnected.hasSessionReadyTimer, "Cycle \(cycle): session ready timer should be cleared")
+            XCTAssertEqual(disconnected.pendingMessageCount, 0, "Cycle \(cycle): pending messages should be cleared")
+            XCTAssertFalse(disconnected.hasUncommittedAudio, "Cycle \(cycle): uncommitted audio should be cleared")
+            XCTAssertFalse(disconnected.isGenerationInProgress, "Cycle \(cycle): generation in progress should be cleared")
+        }
+
+        // Verify correct event count: each cycle emits .error + .disconnected = 2 per cycle × 5 cycles = 10
+        let events = collector.snapshot()
+        XCTAssertEqual(events.count, 10, "5 cycles × (error + disconnected) = 10 events")
+
+        for cycleIndex in 0..<5 {
+            let errorEvent = events[cycleIndex * 2]
+            let disconnectedEvent = events[cycleIndex * 2 + 1]
+
+            guard case .error(let message) = errorEvent else {
+                XCTFail("Cycle \(cycleIndex + 1): expected .error at index \(cycleIndex * 2)")
+                return
+            }
+            XCTAssertEqual(message, "disconnect \(cycleIndex + 1)", "Cycle \(cycleIndex + 1): error message mismatch")
+
+            guard case .disconnected = disconnectedEvent else {
+                XCTFail("Cycle \(cycleIndex + 1): expected .disconnected at index \(cycleIndex * 2 + 1)")
+                return
+            }
+        }
+    }
+
+    func testMlxFiveSequentialDisconnectReconnectCycles() {
+        let client = MlxAudioRealtimeWebSocketClient()
+        let collector = EventCollector()
+        client.setEventHandler { collector.append($0) }
+
+        // Verify clean initial state
+        let initial = client.debugStateSnapshot()
+        XCTAssertFalse(initial.isConnected)
+        XCTAssertEqual(initial.pendingTextMessageCount, 0)
+        XCTAssertEqual(initial.pendingBinaryMessageCount, 0)
+        XCTAssertFalse(initial.hasSentInitialConfiguration)
+
+        for cycle in 1...5 {
+            let (session, task) = makeWebSocketTask()
+            defer {
+                task.cancel()
+                session.invalidateAndCancel()
+            }
+
+            // Prime connected state
+            client.debugPrimeConnectedStateForTesting(task: task)
+
+            let connected = client.debugStateSnapshot()
+            XCTAssertTrue(connected.isConnected, "Cycle \(cycle): should be connected after prime")
+            XCTAssertEqual(connected.pendingTextMessageCount, 1, "Cycle \(cycle): should have pending text messages")
+            XCTAssertEqual(connected.pendingBinaryMessageCount, 1, "Cycle \(cycle): should have pending binary messages")
+            XCTAssertTrue(connected.hasSentInitialConfiguration, "Cycle \(cycle): should have sent initial configuration")
+
+            // Simulate disconnect
+            client.debugHandleTerminalSocketErrorForTesting(task: task, errorMessage: "disconnect \(cycle)")
+
+            let disconnected = client.debugStateSnapshot()
+            XCTAssertFalse(disconnected.isConnected, "Cycle \(cycle): should be disconnected after error")
+            XCTAssertEqual(disconnected.pendingTextMessageCount, 0, "Cycle \(cycle): pending text messages should be cleared")
+            XCTAssertEqual(disconnected.pendingBinaryMessageCount, 0, "Cycle \(cycle): pending binary messages should be cleared")
+            XCTAssertFalse(disconnected.hasSentInitialConfiguration, "Cycle \(cycle): sent initial config flag should be cleared")
+        }
+
+        // Verify correct event count: each cycle emits .error + .disconnected = 2 per cycle × 5 cycles = 10
+        let events = collector.snapshot()
+        XCTAssertEqual(events.count, 10, "5 cycles × (error + disconnected) = 10 events")
+
+        for cycleIndex in 0..<5 {
+            let errorEvent = events[cycleIndex * 2]
+            let disconnectedEvent = events[cycleIndex * 2 + 1]
+
+            guard case .error(let message) = errorEvent else {
+                XCTFail("Cycle \(cycleIndex + 1): expected .error at index \(cycleIndex * 2)")
+                return
+            }
+            XCTAssertEqual(message, "disconnect \(cycleIndex + 1)", "Cycle \(cycleIndex + 1): error message mismatch")
+
+            guard case .disconnected = disconnectedEvent else {
+                XCTFail("Cycle \(cycleIndex + 1): expected .disconnected at index \(cycleIndex * 2 + 1)")
+                return
+            }
+        }
+    }
+
+    func testRealtimeStateIsCleanAfterReconnectCycleAllowingFreshUse() {
+        // Verify that after a disconnect, the client is fully clean and ready for fresh connection
+        let client = RealtimeAPIWebSocketClient()
+        let collector = EventCollector()
+        client.setEventHandler { collector.append($0) }
+
+        let (session1, task1) = makeWebSocketTask()
+        defer {
+            task1.cancel()
+            session1.invalidateAndCancel()
+        }
+
+        // First connection
+        client.debugPrimeConnectedStateForTesting(task: task1)
+        client.debugSetGenerationTrackingState(hasUncommittedAudio: true, isGenerationInProgress: true)
+        client.debugHandleTerminalSocketErrorForTesting(task: task1, errorMessage: "network reset")
+
+        // After disconnect: state must be pristine for a fresh connection
+        let afterDisconnect = client.debugStateSnapshot()
+        XCTAssertFalse(afterDisconnect.isConnected)
+        XCTAssertFalse(afterDisconnect.hasUncommittedAudio, "Uncommitted audio must be reset to allow fresh session")
+        XCTAssertFalse(afterDisconnect.isGenerationInProgress, "Generation flag must be reset to allow fresh session")
+        XCTAssertEqual(afterDisconnect.pendingMessageCount, 0, "Pending messages must be drained after disconnect")
+
+        // Reconnect with a new task — should work cleanly
+        let (session2, task2) = makeWebSocketTask()
+        defer {
+            task2.cancel()
+            session2.invalidateAndCancel()
+        }
+
+        client.debugPrimeConnectedStateForTesting(task: task2)
+        let reconnected = client.debugStateSnapshot()
+        XCTAssertTrue(reconnected.isConnected, "Should be able to reconnect cleanly after prior disconnect")
+        XCTAssertTrue(reconnected.hasPingTimer)
+        XCTAssertTrue(reconnected.hasSessionReadyTimer)
+    }
+
+    func testRealtimeConnectionStateTransitionsAreOrdered() {
+        // Verify that during reconnect attempts, state is never simultaneously
+        // in a half-connected state (timers on but isConnected false, or vice versa)
+        let client = RealtimeAPIWebSocketClient()
+
+        for _ in 1...3 {
+            let (session, task) = makeWebSocketTask()
+            defer {
+                task.cancel()
+                session.invalidateAndCancel()
+            }
+
+            client.debugPrimeConnectedStateForTesting(task: task)
+            let connected = client.debugStateSnapshot()
+            // A connected state must always have both timers active
+            XCTAssertEqual(connected.isConnected, connected.hasPingTimer, "isConnected and hasPingTimer must be in sync")
+            XCTAssertEqual(connected.isConnected, connected.hasSessionReadyTimer, "isConnected and hasSessionReadyTimer must be in sync")
+
+            client.debugHandleTerminalSocketErrorForTesting(task: task, errorMessage: "reset")
+            let disconnected = client.debugStateSnapshot()
+            // A disconnected state must always have no timers
+            XCTAssertFalse(disconnected.isConnected)
+            XCTAssertFalse(disconnected.hasPingTimer, "Disconnected state must not have active ping timer")
+            XCTAssertFalse(disconnected.hasSessionReadyTimer, "Disconnected state must not have active session ready timer")
+        }
+    }
 }
 #endif
