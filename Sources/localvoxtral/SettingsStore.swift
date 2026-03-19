@@ -167,6 +167,8 @@ final class SettingsStore {
         static let replacementDictionaryEnabled = "settings.replacement_dictionary_enabled"
         static let audioDuckingEnabled = "settings.audio_ducking_enabled"
         static let audioDuckingLevel = "settings.audio_ducking_level"
+        static let modifierOnlyHotKeyEnabled = "settings.modifier_only_hotkey_enabled"
+        static let modifierOnlyHotKeyModifier = "settings.modifier_only_hotkey_modifier"
     }
 
     private let defaults: UserDefaults
@@ -277,6 +279,16 @@ final class SettingsStore {
             defaults.set(
                 min(max(audioDuckingLevel, 0.0), 1.0),
                 forKey: Keys.audioDuckingLevel)
+        }
+    }
+
+    var modifierOnlyHotKeyEnabled: Bool {
+        didSet { defaults.set(modifierOnlyHotKeyEnabled, forKey: Keys.modifierOnlyHotKeyEnabled) }
+    }
+
+    var modifierOnlyHotKeyModifier: ModifierOnlyHotKeyManager.ModifierKey {
+        didSet {
+            defaults.set(modifierOnlyHotKeyModifier.rawValue, forKey: Keys.modifierOnlyHotKeyModifier)
         }
     }
 
@@ -410,6 +422,15 @@ final class SettingsStore {
             ? defaults.double(forKey: Keys.audioDuckingLevel)
             : 0.2
         audioDuckingLevel = min(max(storedDuckingLevel, 0.0), 1.0)
+        modifierOnlyHotKeyEnabled = Self.loadBool(
+            defaults: defaults, key: Keys.modifierOnlyHotKeyEnabled, fallback: false)
+        if let storedModifier = defaults.string(forKey: Keys.modifierOnlyHotKeyModifier),
+           let parsed = ModifierOnlyHotKeyManager.ModifierKey(rawValue: storedModifier)
+        {
+            modifierOnlyHotKeyModifier = parsed
+        } else {
+            modifierOnlyHotKeyModifier = .fn
+        }
     }
 
     // MARK: - Init Helpers

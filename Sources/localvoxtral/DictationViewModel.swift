@@ -304,11 +304,15 @@ final class DictationViewModel {
         hotKeyManager.onPress = { [weak self] in self?.handleDictationShortcutPress() }
         hotKeyManager.onRelease = { [weak self] in self?.handleDictationShortcutRelease() }
         if startRuntimeServices {
-            switch hotKeyManager.register(shortcut: settings.dictationShortcut) {
-            case .success:
-                break
-            case .failure(let reason):
-                applyHotKeyRegistrationFailure(reason)
+            if settings.modifierOnlyHotKeyEnabled {
+                hotKeyManager.registerModifierOnly(settings.modifierOnlyHotKeyModifier)
+            } else {
+                switch hotKeyManager.register(shortcut: settings.dictationShortcut) {
+                case .success:
+                    break
+                case .failure(let reason):
+                    applyHotKeyRegistrationFailure(reason)
+                }
             }
         }
 
@@ -552,6 +556,44 @@ final class DictationViewModel {
             statusText = StatusStrings.finalizingPreviousDictation
         } else {
             startDictation()
+        }
+    }
+
+    /// Re-register the hotkey based on current settings.
+    /// Called when modifier-only mode or modifier key selection changes.
+    func applyHotKeySettingsChange() {
+        if settings.modifierOnlyHotKeyEnabled {
+            let result = hotKeyManager.registerModifierOnly(settings.modifierOnlyHotKeyModifier)
+            if case .success = result {
+                if !isDictating, !isFinalizingStop,
+                   (currentStatusToken == .hotKeyHandlerRegistrationFailure
+                    || currentStatusToken == .hotKeyShortcutUnavailable)
+                {
+                    statusText = StatusStrings.ready
+                }
+                if currentErrorToken == .hotKeyShortcutUnavailable
+                    || currentErrorToken == .hotKeyHandlerRegistrationFailure
+                {
+                    lastError = nil
+                }
+            }
+        } else {
+            switch hotKeyManager.register(shortcut: settings.dictationShortcut) {
+            case .success:
+                if !isDictating, !isFinalizingStop,
+                   (currentStatusToken == .hotKeyHandlerRegistrationFailure
+                    || currentStatusToken == .hotKeyShortcutUnavailable)
+                {
+                    statusText = StatusStrings.ready
+                }
+                if currentErrorToken == .hotKeyShortcutUnavailable
+                    || currentErrorToken == .hotKeyHandlerRegistrationFailure
+                {
+                    lastError = nil
+                }
+            case .failure(let reason):
+                applyHotKeyRegistrationFailure(reason)
+            }
         }
     }
 

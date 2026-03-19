@@ -24,9 +24,23 @@ final class HotKeyManager {
     private var hotKeyHandlerRef: EventHandlerRef?
     private static let hotKeySignature = OSType(0x53565854) // SVXT
     private nonisolated(unsafe) static weak var hotKeyTarget: HotKeyManager?
+    private let modifierOnlyManager = ModifierOnlyHotKeyManager()
+    private var isUsingModifierOnly = false
 
     init() {
         Self.hotKeyTarget = self
+    }
+
+    /// Register a modifier-only key (Fn, Right Command, etc.) as the hotkey.
+    /// This bypasses the Carbon RegisterEventHotKey path entirely.
+    @discardableResult
+    func registerModifierOnly(_ modifier: ModifierOnlyHotKeyManager.ModifierKey) -> RegistrationResult {
+        unregister()
+        isUsingModifierOnly = true
+        modifierOnlyManager.onPress = { [weak self] in self?.onPress?() }
+        modifierOnlyManager.onRelease = { [weak self] in self?.onRelease?() }
+        modifierOnlyManager.start(modifier: modifier)
+        return .success
     }
 
     /// Registers a global hotkey for the given shortcut.
@@ -109,6 +123,11 @@ final class HotKeyManager {
     }
 
     func unregister() {
+        if isUsingModifierOnly {
+            modifierOnlyManager.stop()
+            isUsingModifierOnly = false
+        }
+
         if let hotKeyRef {
             UnregisterEventHotKey(hotKeyRef)
             self.hotKeyRef = nil

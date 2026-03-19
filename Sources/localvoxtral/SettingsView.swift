@@ -266,34 +266,64 @@ private struct DictationSettingsPane: View {
             }
 
             SettingsGroup(title: "Shortcut") {
-                SettingsFieldRow(title: "Dictation shortcut") {
-                    HStack(alignment: .center, spacing: 8) {
-                        ShortcutRecorderField(
-                            shortcut: dictationShortcutBinding,
-                            validationError: $shortcutValidationError,
-                            fixedWidth: 132
-                        )
-                        .frame(height: 24, alignment: .leading)
-
-                        Button("Reset to Default") {
-                            shortcutValidationError = nil
-                            viewModel.updateDictationShortcut(
-                                SettingsStore.defaultDictationShortcut)
+                ToggleSettingRow(
+                    title: "Single modifier key",
+                    subtitle: "Use a single key (Fn, Right Command) to trigger dictation. No key combo needed.",
+                    isOn: Binding(
+                        get: { settings.modifierOnlyHotKeyEnabled },
+                        set: { newValue in
+                            settings.modifierOnlyHotKeyEnabled = newValue
+                            viewModel.applyHotKeySettingsChange()
                         }
-                        .disabled(
-                            settings.dictationShortcut == SettingsStore.defaultDictationShortcut)
-                    }
-                }
-
-                if let shortcutValidationError {
-                    SettingsMessageRow(shortcutValidationError, color: .red)
-                }
-
-                if settings.dictationShortcut == nil {
-                    SettingsMessageRow(
-                        "Global dictation shortcut is currently disabled.",
-                        color: .secondary
                     )
+                )
+
+                if settings.modifierOnlyHotKeyEnabled {
+                    SettingsFieldRow(title: "Modifier key") {
+                        Picker("", selection: Binding(
+                            get: { settings.modifierOnlyHotKeyModifier },
+                            set: { newValue in
+                                settings.modifierOnlyHotKeyModifier = newValue
+                                viewModel.applyHotKeySettingsChange()
+                            }
+                        )) {
+                            ForEach(ModifierOnlyHotKeyManager.ModifierKey.allCases) { key in
+                                Text(key.displayName).tag(key)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                    }
+                } else {
+                    SettingsFieldRow(title: "Dictation shortcut") {
+                        HStack(alignment: .center, spacing: 8) {
+                            ShortcutRecorderField(
+                                shortcut: dictationShortcutBinding,
+                                validationError: $shortcutValidationError,
+                                fixedWidth: 132
+                            )
+                            .frame(height: 24, alignment: .leading)
+
+                            Button("Reset to Default") {
+                                shortcutValidationError = nil
+                                viewModel.updateDictationShortcut(
+                                    SettingsStore.defaultDictationShortcut)
+                            }
+                            .disabled(
+                                settings.dictationShortcut == SettingsStore.defaultDictationShortcut)
+                        }
+                    }
+
+                    if let shortcutValidationError {
+                        SettingsMessageRow(shortcutValidationError, color: .red)
+                    }
+
+                    if settings.dictationShortcut == nil {
+                        SettingsMessageRow(
+                            "Global dictation shortcut is currently disabled.",
+                            color: .secondary
+                        )
+                    }
                 }
             }
         }
