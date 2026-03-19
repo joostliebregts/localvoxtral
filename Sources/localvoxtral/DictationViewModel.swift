@@ -144,6 +144,7 @@ final class DictationViewModel {
     var sessionStore: DictationSessionStore?
     @ObservationIgnored
     let mlxStabilizer = MlxHypothesisStabilizer()
+    let dictationHistory = DictationHistory()
     @ObservationIgnored
     let audioDucker = AudioDuckingService()
     @ObservationIgnored
@@ -781,6 +782,14 @@ final class DictationViewModel {
         isDictating = false
         audioDucker.unduck()
         activeIndicator.hide()
+        // Save to history
+        let historyText = currentDictationEventText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !historyText.isEmpty {
+            dictationHistory.add(
+                text: historyText,
+                outputMode: (sessionOutputMode ?? settings.dictationOutputMode).displayName
+            )
+        }
 
         guard finalizeRemainingAudio else {
             activeRealtimeClient().disconnect()

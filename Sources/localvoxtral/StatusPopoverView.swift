@@ -52,19 +52,36 @@ struct StatusPopoverView: View {
             }
             .disabled(!hasLatestSegment)
 
-            Divider()
-
-            Menu("Output Mode: \(viewModel.settings.dictationOutputMode.displayName)") {
-                ForEach(DictationOutputMode.allCases) { mode in
-                    Button {
-                        viewModel.settings.dictationOutputMode = mode
-                    } label: {
-                        if viewModel.settings.dictationOutputMode == mode {
-                            Label(mode.displayName, systemImage: "checkmark")
-                        } else {
-                            Text(mode.displayName)
+            if !viewModel.dictationHistory.entries.isEmpty {
+                Menu("History (\(viewModel.dictationHistory.entries.count))") {
+                    ForEach(viewModel.dictationHistory.entries) { entry in
+                        Button {
+                            // Copy to clipboard on click
+                            let pasteboard = NSPasteboard.general
+                            pasteboard.clearContents()
+                            pasteboard.setString(entry.text, forType: .string)
+                            viewModel.statusText = "Copied from history."
+                        } label: {
+                            Text("\(entry.preview)  ·  \(entry.timeAgo)")
                         }
                     }
+
+                    Divider()
+
+                    Button("Clear History") {
+                        viewModel.dictationHistory.clear()
+                    }
+                }
+            }
+
+            Divider()
+
+            Picker("Output Mode", selection: Binding(
+                get: { viewModel.settings.dictationOutputMode },
+                set: { viewModel.settings.dictationOutputMode = $0 }
+            )) {
+                ForEach(DictationOutputMode.allCases) { mode in
+                    Text(mode.displayName).tag(mode)
                 }
             }
 
