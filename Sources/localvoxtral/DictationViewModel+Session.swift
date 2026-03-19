@@ -46,8 +46,10 @@ extension DictationViewModel {
         cancelConnectTimeout()
         isFinalizingStop = false
         isConnectingRealtimeSession = false
+        // Preserve pre-set mode from dual shortcut press; fall back to settings default.
+        let preSetMode = sessionOutputMode
         clearLatchedSessionMetadata()
-        sessionOutputMode = settings.dictationOutputMode
+        sessionOutputMode = preSetMode ?? settings.dictationOutputMode
         sessionStartedAt = Date()
         setRealtimeIndicatorIdle()
 

@@ -172,6 +172,12 @@ final class SettingsStore {
         static let overlayLastX = "settings.overlay_last_x"
         static let overlayLastY = "settings.overlay_last_y"
         static let overlayPositionSaved = "settings.overlay_position_saved"
+        static let overlayBufferShortcutKeyCode = "settings.overlay_buffer_shortcut_key_code"
+        static let overlayBufferShortcutModifiers = "settings.overlay_buffer_shortcut_carbon_modifiers"
+        static let overlayBufferShortcutEnabled = "settings.overlay_buffer_shortcut_enabled"
+        static let livePasteShortcutKeyCode = "settings.live_paste_shortcut_key_code"
+        static let livePasteShortcutModifiers = "settings.live_paste_shortcut_carbon_modifiers"
+        static let livePasteShortcutEnabled = "settings.live_paste_shortcut_enabled"
     }
 
     private let defaults: UserDefaults
@@ -305,6 +311,38 @@ final class SettingsStore {
 
     var overlayPositionSaved: Bool {
         didSet { defaults.set(overlayPositionSaved, forKey: Keys.overlayPositionSaved) }
+    }
+
+    var overlayBufferShortcutEnabled: Bool {
+        didSet { defaults.set(overlayBufferShortcutEnabled, forKey: Keys.overlayBufferShortcutEnabled) }
+    }
+
+    private var overlayBufferShortcutKeyCode: UInt32 {
+        didSet { defaults.set(overlayBufferShortcutKeyCode, forKey: Keys.overlayBufferShortcutKeyCode) }
+    }
+
+    private var overlayBufferShortcutCarbonModifierFlags: UInt32 {
+        didSet {
+            defaults.set(
+                overlayBufferShortcutCarbonModifierFlags,
+                forKey: Keys.overlayBufferShortcutModifiers)
+        }
+    }
+
+    var livePasteShortcutEnabled: Bool {
+        didSet { defaults.set(livePasteShortcutEnabled, forKey: Keys.livePasteShortcutEnabled) }
+    }
+
+    private var livePasteShortcutKeyCode: UInt32 {
+        didSet { defaults.set(livePasteShortcutKeyCode, forKey: Keys.livePasteShortcutKeyCode) }
+    }
+
+    private var livePasteShortcutCarbonModifierFlags: UInt32 {
+        didSet {
+            defaults.set(
+                livePasteShortcutCarbonModifierFlags,
+                forKey: Keys.livePasteShortcutModifiers)
+        }
     }
 
     init(
@@ -450,6 +488,72 @@ final class SettingsStore {
         overlayLastY = defaults.double(forKey: Keys.overlayLastY)
         overlayPositionSaved = Self.loadBool(
             defaults: defaults, key: Keys.overlayPositionSaved, fallback: false)
+
+        // --- Dual shortcut keys ---
+
+        // Check if overlay buffer shortcut keys already exist
+        let hasExistingOverlayKeys = defaults.object(forKey: Keys.overlayBufferShortcutKeyCode) != nil
+        var needsOverlayMigrationPersist = false
+
+        if hasExistingOverlayKeys {
+            // Load existing overlay buffer shortcut
+            let obKeyCode = (defaults.object(forKey: Keys.overlayBufferShortcutKeyCode) as? NSNumber)?
+                .uint32Value ?? 0
+            let obModifiers = (defaults.object(forKey: Keys.overlayBufferShortcutModifiers) as? NSNumber)?
+                .uint32Value ?? 0
+            let obCandidate = DictationShortcut(keyCode: obKeyCode, carbonModifierFlags: obModifiers).normalized
+            if DictationShortcutValidation.persistenceErrorMessage(for: obCandidate) == nil {
+                overlayBufferShortcutKeyCode = obCandidate.keyCode
+                overlayBufferShortcutCarbonModifierFlags = obCandidate.carbonModifierFlags
+            } else {
+                overlayBufferShortcutKeyCode = 0
+                overlayBufferShortcutCarbonModifierFlags = 0
+            }
+            overlayBufferShortcutEnabled = Self.loadBool(
+                defaults: defaults, key: Keys.overlayBufferShortcutEnabled, fallback: true)
+        } else if storedKeyCode != nil, storedModifierFlags != nil {
+            // Migration: copy legacy shortcut → overlay buffer shortcut
+            overlayBufferShortcutKeyCode = resolvedShortcut.keyCode
+            overlayBufferShortcutCarbonModifierFlags = resolvedShortcut.carbonModifierFlags
+            overlayBufferShortcutEnabled = Self.loadBool(
+                defaults: defaults, key: Keys.dictationShortcutEnabled, fallback: true)
+            needsOverlayMigrationPersist = true
+        } else {
+            // Fresh install — use default shortcut for overlay
+            overlayBufferShortcutKeyCode = Self.defaultDictationShortcut.keyCode
+            overlayBufferShortcutCarbonModifierFlags = Self.defaultDictationShortcut.carbonModifierFlags
+            overlayBufferShortcutEnabled = true
+        }
+
+        // Live paste shortcut — defaults to disabled/nil
+        let hasExistingLivePasteKeys = defaults.object(forKey: Keys.livePasteShortcutKeyCode) != nil
+        if hasExistingLivePasteKeys {
+            let lpKeyCode = (defaults.object(forKey: Keys.livePasteShortcutKeyCode) as? NSNumber)?
+                .uint32Value ?? 0
+            let lpModifiers = (defaults.object(forKey: Keys.livePasteShortcutModifiers) as? NSNumber)?
+                .uint32Value ?? 0
+            let lpCandidate = DictationShortcut(keyCode: lpKeyCode, carbonModifierFlags: lpModifiers).normalized
+            if DictationShortcutValidation.persistenceErrorMessage(for: lpCandidate) == nil {
+                livePasteShortcutKeyCode = lpCandidate.keyCode
+                livePasteShortcutCarbonModifierFlags = lpCandidate.carbonModifierFlags
+            } else {
+                livePasteShortcutKeyCode = 0
+                livePasteShortcutCarbonModifierFlags = 0
+            }
+            livePasteShortcutEnabled = Self.loadBool(
+                defaults: defaults, key: Keys.livePasteShortcutEnabled, fallback: false)
+        } else {
+            livePasteShortcutKeyCode = 0
+            livePasteShortcutCarbonModifierFlags = 0
+            livePasteShortcutEnabled = false
+        }
+
+        // Persist migrated overlay values after all stored properties are initialized
+        if needsOverlayMigrationPersist {
+            defaults.set(overlayBufferShortcutKeyCode, forKey: Keys.overlayBufferShortcutKeyCode)
+            defaults.set(overlayBufferShortcutCarbonModifierFlags, forKey: Keys.overlayBufferShortcutModifiers)
+            defaults.set(overlayBufferShortcutEnabled, forKey: Keys.overlayBufferShortcutEnabled)
+        }
     }
 
     // MARK: - Init Helpers
@@ -545,6 +649,71 @@ final class SettingsStore {
 
     func resetDictationShortcutToDefault() {
         setDictationShortcut(Self.defaultDictationShortcut)
+    }
+
+    // MARK: - Dual Shortcuts (per output mode)
+
+    var overlayBufferShortcut: DictationShortcut? {
+        guard overlayBufferShortcutEnabled else { return nil }
+
+        let candidate = DictationShortcut(
+            keyCode: overlayBufferShortcutKeyCode,
+            carbonModifierFlags: overlayBufferShortcutCarbonModifierFlags
+        ).normalized
+
+        if DictationShortcutValidation.persistenceErrorMessage(for: candidate) != nil {
+            return nil
+        }
+
+        return candidate
+    }
+
+    var livePasteShortcut: DictationShortcut? {
+        guard livePasteShortcutEnabled else { return nil }
+
+        let candidate = DictationShortcut(
+            keyCode: livePasteShortcutKeyCode,
+            carbonModifierFlags: livePasteShortcutCarbonModifierFlags
+        ).normalized
+
+        if DictationShortcutValidation.persistenceErrorMessage(for: candidate) != nil {
+            return nil
+        }
+
+        return candidate
+    }
+
+    func setOverlayBufferShortcut(_ shortcut: DictationShortcut?) {
+        guard let shortcut else {
+            overlayBufferShortcutEnabled = false
+            return
+        }
+
+        let normalizedShortcut = shortcut.normalized
+        if DictationShortcutValidation.persistenceErrorMessage(for: normalizedShortcut) == nil {
+            overlayBufferShortcutKeyCode = normalizedShortcut.keyCode
+            overlayBufferShortcutCarbonModifierFlags = normalizedShortcut.carbonModifierFlags
+        } else {
+            overlayBufferShortcutKeyCode = Self.defaultDictationShortcut.keyCode
+            overlayBufferShortcutCarbonModifierFlags = Self.defaultDictationShortcut.carbonModifierFlags
+        }
+        overlayBufferShortcutEnabled = true
+    }
+
+    func setLivePasteShortcut(_ shortcut: DictationShortcut?) {
+        guard let shortcut else {
+            livePasteShortcutEnabled = false
+            return
+        }
+
+        let normalizedShortcut = shortcut.normalized
+        if DictationShortcutValidation.persistenceErrorMessage(for: normalizedShortcut) == nil {
+            livePasteShortcutKeyCode = normalizedShortcut.keyCode
+            livePasteShortcutCarbonModifierFlags = normalizedShortcut.carbonModifierFlags
+        } else {
+            return
+        }
+        livePasteShortcutEnabled = true
     }
 
     func modelName(for provider: RealtimeProvider) -> String {

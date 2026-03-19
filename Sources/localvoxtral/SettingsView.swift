@@ -62,6 +62,24 @@ struct SettingsView: View {
         )
     }
 
+    private var overlayBufferShortcutBinding: Binding<DictationShortcut?> {
+        Binding(
+            get: { settings.overlayBufferShortcut },
+            set: { newValue in
+                viewModel.updateOverlayBufferShortcut(newValue)
+            }
+        )
+    }
+
+    private var livePasteShortcutBinding: Binding<DictationShortcut?> {
+        Binding(
+            get: { settings.livePasteShortcut },
+            set: { newValue in
+                viewModel.updateLivePasteShortcut(newValue)
+            }
+        )
+    }
+
     var body: some View {
         TabView {
             ConnectionSettingsPane(
@@ -79,6 +97,8 @@ struct SettingsView: View {
                 settings: settings,
                 viewModel: viewModel,
                 dictationShortcutBinding: dictationShortcutBinding,
+                overlayBufferShortcutBinding: overlayBufferShortcutBinding,
+                livePasteShortcutBinding: livePasteShortcutBinding,
                 shortcutValidationError: $shortcutValidationError
             )
             .tabItem {
@@ -197,7 +217,11 @@ private struct DictationSettingsPane: View {
     @Bindable var settings: SettingsStore
     let viewModel: DictationViewModel
     let dictationShortcutBinding: Binding<DictationShortcut?>
+    let overlayBufferShortcutBinding: Binding<DictationShortcut?>
+    let livePasteShortcutBinding: Binding<DictationShortcut?>
     @Binding var shortcutValidationError: String?
+    @State private var overlayValidationError: String?
+    @State private var livePasteValidationError: String?
 
     var body: some View {
         SettingsPage {
@@ -268,7 +292,7 @@ private struct DictationSettingsPane: View {
             SettingsGroup(title: "Shortcut") {
                 ToggleSettingRow(
                     title: "Single modifier key",
-                    subtitle: "Use a single key (Fn, Right Command) to trigger dictation. No key combo needed.",
+                    subtitle: "Use a single key (Fn, Right Command) to trigger dictation. No key combo needed. Always triggers overlay mode.",
                     isOn: Binding(
                         get: { settings.modifierOnlyHotKeyEnabled },
                         set: { newValue in
@@ -295,32 +319,61 @@ private struct DictationSettingsPane: View {
                         .labelsHidden()
                     }
                 } else {
-                    SettingsFieldRow(title: "Dictation shortcut") {
+                    SettingsFieldRow(title: "Overlay Buffer") {
                         HStack(alignment: .center, spacing: 8) {
                             ShortcutRecorderField(
-                                shortcut: dictationShortcutBinding,
-                                validationError: $shortcutValidationError,
+                                shortcut: overlayBufferShortcutBinding,
+                                validationError: $overlayValidationError,
                                 fixedWidth: 132
                             )
                             .frame(height: 24, alignment: .leading)
 
-                            Button("Reset to Default") {
-                                shortcutValidationError = nil
-                                viewModel.updateDictationShortcut(
+                            Button("Reset") {
+                                overlayValidationError = nil
+                                viewModel.updateOverlayBufferShortcut(
                                     SettingsStore.defaultDictationShortcut)
                             }
                             .disabled(
-                                settings.dictationShortcut == SettingsStore.defaultDictationShortcut)
+                                settings.overlayBufferShortcut == SettingsStore.defaultDictationShortcut)
                         }
                     }
 
-                    if let shortcutValidationError {
-                        SettingsMessageRow(shortcutValidationError, color: .red)
+                    if let overlayValidationError {
+                        SettingsMessageRow(overlayValidationError, color: .red)
                     }
 
-                    if settings.dictationShortcut == nil {
+                    if settings.overlayBufferShortcut == nil {
                         SettingsMessageRow(
-                            "Global dictation shortcut is currently disabled.",
+                            "Overlay Buffer shortcut is currently disabled.",
+                            color: .secondary
+                        )
+                    }
+
+                    SettingsFieldRow(title: "Live Auto-Paste") {
+                        HStack(alignment: .center, spacing: 8) {
+                            ShortcutRecorderField(
+                                shortcut: livePasteShortcutBinding,
+                                validationError: $livePasteValidationError,
+                                fixedWidth: 132
+                            )
+                            .frame(height: 24, alignment: .leading)
+
+                            if settings.livePasteShortcut != nil {
+                                Button("Clear") {
+                                    livePasteValidationError = nil
+                                    viewModel.updateLivePasteShortcut(nil)
+                                }
+                            }
+                        }
+                    }
+
+                    if let livePasteValidationError {
+                        SettingsMessageRow(livePasteValidationError, color: .red)
+                    }
+
+                    if settings.livePasteShortcut == nil {
+                        SettingsMessageRow(
+                            "Live Auto-Paste shortcut is not set. Record one above to enable.",
                             color: .secondary
                         )
                     }
