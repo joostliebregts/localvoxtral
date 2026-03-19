@@ -31,6 +31,9 @@ private final class OverlayContainerView: NSView {
 /// keyboard focus or becomes the key/main window. This prevents
 /// interference with Accessibility-based text insertion.
 private final class NonActivatingDraggablePanel: NSPanel {
+    /// Height of the drag handle region at the top of the panel.
+    static let dragHandleHeight: CGFloat = 24
+
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
@@ -40,8 +43,18 @@ private final class NonActivatingDraggablePanel: NSPanel {
     }
 
     override func mouseDown(with event: NSEvent) {
-        // Only allow dragging, don't forward other mouse events
-        performDrag(with: event)
+        // Only allow dragging from the handle region (top 24pt)
+        let locationInWindow = event.locationInWindow
+        let panelHeight = frame.height
+        let clickDistanceFromTop = panelHeight - locationInWindow.y
+
+        if clickDistanceFromTop <= Self.dragHandleHeight {
+            performDrag(with: event)
+        } else {
+            // Forward to super so the NSHostingView (and its SwiftUI ScrollView)
+            // receives the mouse event for scrolling and text selection.
+            super.mouseDown(with: event)
+        }
     }
 }
 
@@ -288,6 +301,7 @@ final class DictationOverlayController {
         let horizontalPadding: CGFloat = 20   // .padding(10) left + right
         let verticalPadding: CGFloat = 20     // .padding(10) top + bottom
         let vStackSpacing: CGFloat = 8        // VStack spacing
+        let dragHandleHeight: CGFloat = 10    // 8pt handle + 2pt bottom padding
         let headerHeight: CGFloat = 16        // .frame(height: 16) on header
         let bodyFontSize: CGFloat = 13
         let errorFontSize: CGFloat = 11
@@ -309,8 +323,8 @@ final class DictationOverlayController {
             bodyHeight = max(ceil(rect.height), singleLineHeight)
         }
 
-        // header + spacing + body + padding
-        var total = verticalPadding + headerHeight + vStackSpacing + bodyHeight
+        // drag handle + header + spacing + body + padding
+        var total = verticalPadding + dragHandleHeight + headerHeight + vStackSpacing + bodyHeight
 
         if let errorMessage, !errorMessage.trimmed.isEmpty {
             let errorFont = NSFont.systemFont(ofSize: errorFontSize)
