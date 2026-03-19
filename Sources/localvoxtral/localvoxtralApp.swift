@@ -17,67 +17,21 @@ struct localvoxtralApp: App {
             StatusPopoverView(viewModel: viewModel)
         } label: {
             let state = viewModel.realtimeSessionIndicatorState
-            if let idleIcon = MenuBarIconAsset.idleIcon {
-                let iconConfiguration: (
-                    icon: NSImage,
-                    renderingMode: Image.TemplateRenderingMode,
-                    id: String,
-                    label: String
-                ) = {
-                    switch state {
-                    case .idle:
-                        return (idleIcon, .template, "realtime-idle", "localvoxtral")
-                    case .connected:
-                        if let connectedIcon = MenuBarIconAsset.connectedIcon {
-                            return (
-                                connectedIcon,
-                                .original,
-                                "realtime-connected",
-                                "localvoxtral, realtime session active"
-                            )
-                        }
-                        return (
-                            idleIcon,
-                            .template,
-                            "realtime-connected",
-                            "localvoxtral, realtime session active"
-                        )
-                    case .recentFailure:
-                        if let failureIcon = MenuBarIconAsset.failureIcon {
-                            return (
-                                failureIcon,
-                                .original,
-                                "realtime-failed",
-                                "localvoxtral, realtime connection failed recently"
-                            )
-                        }
-                        return (
-                            idleIcon,
-                            .template,
-                            "realtime-failed",
-                            "localvoxtral, realtime connection failed recently"
-                        )
-                    }
-                }()
-
-                Image(nsImage: iconConfiguration.icon)
-                    .resizable()
-                    .renderingMode(iconConfiguration.renderingMode)
-                    .scaledToFit()
-                    .frame(width: 13, height: 16)
-                    .id(iconConfiguration.id)
-                    .accessibilityLabel(iconConfiguration.label)
-            } else {
-                switch state {
-                case .idle:
-                    Label("localvoxtral", systemImage: "waveform.circle")
-                case .connected:
-                    Label("localvoxtral", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                case .recentFailure:
-                    Label("localvoxtral", systemImage: "xmark.circle.fill")
-                        .foregroundStyle(.red)
-                }
+            switch state {
+            case .idle:
+                Image(systemName: "mic.circle")
+                    .symbolRenderingMode(.hierarchical)
+                    .accessibilityLabel("localvoxtral")
+            case .connected:
+                Image(systemName: "mic.circle.fill")
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, .green)
+                    .accessibilityLabel("localvoxtral, listening")
+            case .recentFailure:
+                Image(systemName: "mic.slash.circle.fill")
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, .red)
+                    .accessibilityLabel("localvoxtral, connection failed")
             }
         }
         .menuBarExtraStyle(.menu)
