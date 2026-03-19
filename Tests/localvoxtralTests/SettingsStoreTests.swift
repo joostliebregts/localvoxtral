@@ -303,4 +303,21 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertTrue(reloadedStore.replacementDictionaryEnabled)
     }
 
+    // MARK: - commitIntervalSeconds
+
+    func testDefaultCommitIntervalIs03() {
+        let defaults = UserDefaults(suiteName: "test-commit-interval")!
+        defaults.removePersistentDomain(forName: "test-commit-interval")
+        let store = SettingsStore(defaults: defaults)
+        XCTAssertEqual(store.commitIntervalSeconds, 0.3, accuracy: 0.001)
+    }
+
+    func testExistingCommitIntervalPreserved() {
+        let defaults = UserDefaults(suiteName: "test-commit-interval-existing")!
+        defaults.removePersistentDomain(forName: "test-commit-interval-existing")
+        defaults.set(0.7, forKey: "settings.commit_interval_seconds")
+        let store = SettingsStore(defaults: defaults)
+        XCTAssertEqual(store.commitIntervalSeconds, 0.7, accuracy: 0.001)
+    }
+
 }

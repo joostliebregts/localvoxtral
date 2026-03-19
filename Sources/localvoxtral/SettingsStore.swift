@@ -340,7 +340,7 @@ final class SettingsStore {
         commitIntervalSeconds =
             storedInterval > 0
             ? min(max(storedInterval, 0.1), 1.0)
-            : 0.9
+            : TimingConstants.defaultCommitIntervalSeconds
 
         let delayDefault = 900
         if defaults.object(forKey: Keys.mlxAudioTranscriptionDelayMilliseconds) != nil {

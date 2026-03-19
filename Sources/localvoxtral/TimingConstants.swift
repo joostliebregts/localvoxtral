@@ -13,6 +13,9 @@ enum TimingConstants {
     /// Interval at which buffered PCM chunks are drained and sent to the WebSocket.
     static let audioSendInterval: TimeInterval = 0.1
 
+    /// Default commit interval for overlay mode — lower value makes overlay feel more responsive.
+    static let defaultCommitIntervalSeconds: Double = 0.3
+
     // MARK: - Connection
 
     /// How long to wait for a WebSocket to reach `.connected` before timing out.
