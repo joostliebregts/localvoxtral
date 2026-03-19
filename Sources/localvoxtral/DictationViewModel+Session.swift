@@ -438,7 +438,7 @@ extension DictationViewModel {
         let sessionMode = sessionOutputMode ?? settings.dictationOutputMode
         let shouldCommitOverlay = sessionMode == .overlayBuffer
 
-        if promotePendingSegment {
+        if promotePendingSegment, !wasCancelled {
             let promoted = wasMlxAudio
                 ? promotePendingMlxTextToLatestSegment()
                 : promotePendingRealtimeTextToLatestSegment()
@@ -450,7 +450,18 @@ extension DictationViewModel {
             }
         }
 
-        if shouldCommitOverlay {
+        // Cancelled overlay — dismiss immediately, no commit
+        if shouldCommitOverlay, wasCancelled {
+            overlayBufferCoordinator.reset()
+            completeStoppedSessionCleanup(
+                sessionMode: sessionMode,
+                overlayCommitOutcome: nil,
+                shouldCommitOverlay: true
+            )
+            return
+        }
+
+        if shouldCommitOverlay, !wasCancelled {
             let polishingConfig = settings.llmPolishingConfiguration
             let shouldLoadReplacementDictionary =
                 settings.replacementDictionaryEnabled || polishingConfig != nil
