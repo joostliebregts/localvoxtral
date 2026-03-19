@@ -103,9 +103,30 @@ struct DictationOverlayView: View {
         return trimmed.isEmpty ? "" : text
     }
 
+    /// Maximum height the text area can grow to before scrolling kicks in.
+    /// ~4 lines of body text at 13pt = roughly 70pt.
+    private var maxScrollableHeight: CGFloat {
+        minimumBodyTextHeight * 4 + 8 // 4 lines + some line spacing
+    }
+
     private var minimumBodyTextHeight: CGFloat {
         let font = NSFont.systemFont(ofSize: bodyFontSize)
         return ceil(font.ascender - font.descender + font.leading)
+    }
+
+    /// Estimated height of the current text content.
+    private var textHeight: CGFloat {
+        let font = NSFont.systemFont(ofSize: bodyFontSize)
+        let displayStr = displayText
+        guard !displayStr.isEmpty else { return minimumBodyTextHeight }
+        // Use 400pt width (matching minWidth minus padding)
+        let textWidth: CGFloat = 400
+        let rect = (displayStr as NSString).boundingRect(
+            with: CGSize(width: textWidth, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: font]
+        )
+        return max(ceil(rect.height), minimumBodyTextHeight)
     }
 
     var body: some View {
@@ -153,14 +174,18 @@ struct DictationOverlayView: View {
                             .id("bottom")
                     }
                 }
+                .scrollDisabled(textHeight <= maxScrollableHeight)
                 .frame(
                     maxWidth: .infinity,
                     minHeight: minimumBodyTextHeight,
-                    maxHeight: 280
+                    idealHeight: min(textHeight, maxScrollableHeight),
+                    maxHeight: maxScrollableHeight
                 )
                 .onChange(of: text) { _, _ in
-                    withAnimation(.easeOut(duration: 0.15)) {
-                        proxy.scrollTo("bottom", anchor: .bottom)
+                    if textHeight > maxScrollableHeight {
+                        withAnimation(.easeOut(duration: 0.15)) {
+                            proxy.scrollTo("bottom", anchor: .bottom)
+                        }
                     }
                 }
             }
