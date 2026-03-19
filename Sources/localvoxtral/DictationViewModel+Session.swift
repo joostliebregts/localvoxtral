@@ -137,6 +137,9 @@ extension DictationViewModel {
             isConnectingRealtimeSession = false
             isDictating = true
             statusText = "Listening..."
+            if settings.audioDuckingEnabled {
+                audioDucker.duck(to: Float(settings.audioDuckingLevel))
+            }
             restartAudioSendTask()
             restartCommitTask()
             if isLiveAutoPasteModeEnabled {

@@ -145,6 +145,8 @@ final class DictationViewModel {
     @ObservationIgnored
     let mlxStabilizer = MlxHypothesisStabilizer()
     @ObservationIgnored
+    let audioDucker = AudioDuckingService()
+    @ObservationIgnored
     let overlayBufferCoordinator: OverlayBufferSessionCoordinating
     @ObservationIgnored
     var preResolvedOverlayAnchor: OverlayAnchor?
@@ -725,6 +727,7 @@ final class DictationViewModel {
         microphone.stop()
         flushBufferedAudio()
         isDictating = false
+        audioDucker.unduck()
 
         guard finalizeRemainingAudio else {
             activeRealtimeClient().disconnect()

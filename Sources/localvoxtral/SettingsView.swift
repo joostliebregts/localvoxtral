@@ -235,6 +235,34 @@ private struct DictationSettingsPane: View {
                     subtitle: "Copy the finalized segment to the clipboard after dictation stops.",
                     isOn: $settings.autoCopyEnabled
                 )
+
+                ToggleSettingRow(
+                    title: "Audio ducking",
+                    subtitle: "Fade system volume down when dictation starts, restore when it stops.",
+                    isOn: $settings.audioDuckingEnabled
+                )
+
+                if settings.audioDuckingEnabled {
+                    SettingsFieldRow(title: "Duck to level") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                Slider(
+                                    value: $settings.audioDuckingLevel,
+                                    in: 0.0...0.5,
+                                    step: 0.05
+                                )
+                                Text("\(Int(settings.audioDuckingLevel * 100))%")
+                                    .font(.callout.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 48, alignment: .trailing)
+                            }
+
+                            SettingsHelpText(
+                                "Percentage of current volume to duck to. 0% = mute, 20% = quiet background."
+                            )
+                        }
+                    }
+                }
             }
 
             SettingsGroup(title: "Shortcut") {

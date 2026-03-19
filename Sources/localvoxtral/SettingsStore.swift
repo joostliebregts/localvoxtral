@@ -165,6 +165,8 @@ final class SettingsStore {
         static let llmPolishingAPIKey = "settings.llm_polishing_api_key"
         static let llmPolishingModel = "settings.llm_polishing_model"
         static let replacementDictionaryEnabled = "settings.replacement_dictionary_enabled"
+        static let audioDuckingEnabled = "settings.audio_ducking_enabled"
+        static let audioDuckingLevel = "settings.audio_ducking_level"
     }
 
     private let defaults: UserDefaults
@@ -261,6 +263,20 @@ final class SettingsStore {
     var replacementDictionaryEnabled: Bool {
         didSet {
             defaults.set(replacementDictionaryEnabled, forKey: Keys.replacementDictionaryEnabled)
+        }
+    }
+
+    var audioDuckingEnabled: Bool {
+        didSet { defaults.set(audioDuckingEnabled, forKey: Keys.audioDuckingEnabled) }
+    }
+
+    /// The fraction of current volume to duck to (0.0 = mute, 1.0 = no change).
+    /// For example, 0.2 means duck to 20% of the current volume.
+    var audioDuckingLevel: Double {
+        didSet {
+            defaults.set(
+                min(max(audioDuckingLevel, 0.0), 1.0),
+                forKey: Keys.audioDuckingLevel)
         }
     }
 
@@ -388,6 +404,12 @@ final class SettingsStore {
         )
         replacementDictionaryEnabled = Self.loadBool(
             defaults: defaults, key: Keys.replacementDictionaryEnabled, fallback: false)
+        audioDuckingEnabled = Self.loadBool(
+            defaults: defaults, key: Keys.audioDuckingEnabled, fallback: false)
+        let storedDuckingLevel = defaults.object(forKey: Keys.audioDuckingLevel) != nil
+            ? defaults.double(forKey: Keys.audioDuckingLevel)
+            : 0.2
+        audioDuckingLevel = min(max(storedDuckingLevel, 0.0), 1.0)
     }
 
     // MARK: - Init Helpers
