@@ -198,6 +198,10 @@ final class DictationViewModel {
     // idempotent until commit/post-processing fully finishes.
     var isCompletingStoppedSession = false
     @ObservationIgnored
+    var wasCancelled = false
+    @ObservationIgnored
+    let escapeCancelHandler = EscapeCancelHandler()
+    @ObservationIgnored
     var sessionStartedAt: Date?
     @ObservationIgnored
     var sessionProvider: SettingsStore.RealtimeProvider?
@@ -317,6 +321,11 @@ final class DictationViewModel {
             }
         }
 
+        escapeCancelHandler.onCancel = { [weak self] in self?.cancelDictation() }
+        if startRuntimeServices {
+            escapeCancelHandler.start()
+        }
+
         mlxStabilizer.onRealtimeInsertion = { [weak self] delta in
             self?.handleMlxRealtimeInsertionDelta(delta)
         }
@@ -350,6 +359,7 @@ final class DictationViewModel {
         textInsertion.stopAllTasks()
         overlayBufferCoordinator.reset()
         healthMonitor.cancelTasks()
+        escapeCancelHandler.stop()
         if managesRuntimeServices {
             if hasInitializedMicrophone {
                 microphone.stop()
@@ -557,6 +567,20 @@ final class DictationViewModel {
             statusText = StatusStrings.finalizingPreviousDictation
         } else {
             startDictation()
+        }
+    }
+
+    func cancelDictation() {
+        guard isDictating || isFinalizingStop || isConnectingRealtimeSession else { return }
+        wasCancelled = true
+        if isDictating {
+            stopDictation(reason: "cancelled", finalizeRemainingAudio: false)
+        } else if isConnectingRealtimeSession {
+            abortConnectingSession()
+            statusText = StatusStrings.ready
+        } else if isFinalizingStop {
+            activeRealtimeClient().disconnect()
+            finishStoppedSession(promotePendingSegment: false)
         }
     }
 
@@ -780,6 +804,7 @@ final class DictationViewModel {
         microphone.stop()
         flushBufferedAudio()
         isDictating = false
+        EscapeCancelHandler.isDictatingRef = false
         audioDucker.unduck()
         activeIndicator.hide()
 

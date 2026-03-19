@@ -136,6 +136,7 @@ extension DictationViewModel {
 
             isConnectingRealtimeSession = false
             isDictating = true
+            EscapeCancelHandler.isDictatingRef = true
             statusText = "Listening..."
             if settings.audioDuckingEnabled {
                 audioDucker.duck(to: Float(settings.audioDuckingLevel))
@@ -646,15 +647,18 @@ extension DictationViewModel {
         overlayCommitOutcome: OverlayBufferCommitOutcome?,
         shouldCommitOverlay: Bool
     ) {
-        // Save to history before clearing session data
-        let historyText = (currentDictationEventText.isEmpty ? lastFinalSegment : currentDictationEventText)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if !historyText.isEmpty {
-            dictationHistory.add(
-                text: historyText,
-                outputMode: sessionMode.displayName
-            )
+        // Save to history before clearing session data — skip if cancelled
+        if !wasCancelled {
+            let historyText = (currentDictationEventText.isEmpty ? lastFinalSegment : currentDictationEventText)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !historyText.isEmpty {
+                dictationHistory.add(
+                    text: historyText,
+                    outputMode: sessionMode.displayName
+                )
+            }
         }
+        wasCancelled = false
 
         isFinalizingStop = false
         isConnectingRealtimeSession = false
@@ -770,6 +774,7 @@ extension DictationViewModel {
         clearPushToTalkShortcutSessionAttempt()
         isConnectingRealtimeSession = false
         isDictating = false
+        EscapeCancelHandler.isDictatingRef = false
         isAwaitingMicrophonePermission = false
         isCompletingStoppedSession = false
         polishAndCommitTask = nil
