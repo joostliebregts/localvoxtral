@@ -59,15 +59,18 @@ final class ModifierOnlyHotKeyManagerTests: XCTestCase {
         // Verify via the exposed static state that everything is clean.
         // We can't read the static vars directly from outside the type, but we can
         // verify that handleEvent is a no-op after stop() by observing no callbacks fire.
-        var pressCount = 0
-        var releaseCount = 0
-        manager.onPress = { pressCount += 1 }
-        manager.onRelease = { releaseCount += 1 }
+        var tapCount = 0
+        var holdStartCount = 0
+        var holdReleaseCount = 0
+        manager.onTap = { tapCount += 1 }
+        manager.onHoldStart = { holdStartCount += 1 }
+        manager.onHoldRelease = { holdReleaseCount += 1 }
 
         // After stop, shared = nil, so handleEvent is a no-op
         // (confirmed by guard `shared != nil` at top of handleEvent)
-        XCTAssertEqual(pressCount, 0)
-        XCTAssertEqual(releaseCount, 0)
+        XCTAssertEqual(tapCount, 0)
+        XCTAssertEqual(holdStartCount, 0)
+        XCTAssertEqual(holdReleaseCount, 0)
     }
 
     func testStopIsIdempotent() {
@@ -97,10 +100,10 @@ final class ModifierOnlyHotKeyManagerTests: XCTestCase {
 
     func testRapidStartStopCyclesProduceNoResidualState() {
         let manager = ModifierOnlyHotKeyManager()
-        var pressCount = 0
-        var releaseCount = 0
-        manager.onPress = { pressCount += 1 }
-        manager.onRelease = { releaseCount += 1 }
+        var tapCount = 0
+        var holdStartCount = 0
+        manager.onTap = { tapCount += 1 }
+        manager.onHoldStart = { holdStartCount += 1 }
 
         for _ in 1...10 {
             manager.start(modifier: .fn)
@@ -109,8 +112,8 @@ final class ModifierOnlyHotKeyManagerTests: XCTestCase {
 
         // After all cycles are stopped, no callbacks should have fired
         // (CGEventTap was never actually created in headless test env)
-        XCTAssertEqual(pressCount, 0, "No press callbacks should fire in headless test environment")
-        XCTAssertEqual(releaseCount, 0, "No release callbacks should fire in headless test environment")
+        XCTAssertEqual(tapCount, 0, "No tap callbacks should fire in headless test environment")
+        XCTAssertEqual(holdStartCount, 0, "No hold callbacks should fire in headless test environment")
     }
 
     func testStopAfterStartWithDifferentModifiersLeavesNoResidualState() {
@@ -133,26 +136,39 @@ final class ModifierOnlyHotKeyManagerTests: XCTestCase {
     func testCallbacksCanBeAssignedAndReassigned() {
         let manager = ModifierOnlyHotKeyManager()
 
-        var firstPressCount = 0
-        manager.onPress = { firstPressCount += 1 }
+        var firstTapCount = 0
+        manager.onTap = { firstTapCount += 1 }
 
-        var secondPressCount = 0
-        manager.onPress = { secondPressCount += 1 }
+        var secondTapCount = 0
+        manager.onTap = { secondTapCount += 1 }
 
         // Replacing callbacks is safe — no crash
-        XCTAssertEqual(firstPressCount, 0)
-        XCTAssertEqual(secondPressCount, 0)
+        XCTAssertEqual(firstTapCount, 0)
+        XCTAssertEqual(secondTapCount, 0)
     }
 
     func testCallbacksCanBeNilledOut() {
         let manager = ModifierOnlyHotKeyManager()
-        manager.onPress = { }
-        manager.onRelease = { }
+        manager.onTap = { }
+        manager.onHoldStart = { }
+        manager.onHoldRelease = { }
 
-        manager.onPress = nil
-        manager.onRelease = nil
+        manager.onTap = nil
+        manager.onHoldStart = nil
+        manager.onHoldRelease = nil
 
         // No crash when callbacks are nil
         manager.stop()
+    }
+
+    func testHoldThresholdDefaultValue() {
+        let manager = ModifierOnlyHotKeyManager()
+        XCTAssertEqual(manager.holdThresholdSeconds, 0.35, accuracy: 0.001)
+    }
+
+    func testHoldThresholdCanBeCustomized() {
+        let manager = ModifierOnlyHotKeyManager()
+        manager.holdThresholdSeconds = 0.5
+        XCTAssertEqual(manager.holdThresholdSeconds, 0.5, accuracy: 0.001)
     }
 }

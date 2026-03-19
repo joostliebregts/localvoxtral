@@ -170,6 +170,7 @@ final class SettingsStore {
         static let audioDuckingUseDDC = "settings.audio_ducking_use_ddc"
         static let modifierOnlyHotKeyEnabled = "settings.modifier_only_hotkey_enabled"
         static let modifierOnlyHotKeyModifier = "settings.modifier_only_hotkey_modifier"
+        static let modifierOnlyHoldDelay = "settings.modifier_only_hold_delay"
         static let overlayLastX = "settings.overlay_last_x"
         static let overlayLastY = "settings.overlay_last_y"
         static let overlayPositionSaved = "settings.overlay_position_saved"
@@ -306,6 +307,11 @@ final class SettingsStore {
         didSet {
             defaults.set(modifierOnlyHotKeyModifier.rawValue, forKey: Keys.modifierOnlyHotKeyModifier)
         }
+    }
+
+    /// Seconds to hold modifier before it triggers live auto-paste (0.15–0.8).
+    var modifierOnlyHoldDelay: Double {
+        didSet { defaults.set(modifierOnlyHoldDelay, forKey: Keys.modifierOnlyHoldDelay) }
     }
 
     var overlayLastX: Double {
@@ -493,6 +499,10 @@ final class SettingsStore {
         } else {
             modifierOnlyHotKeyModifier = .fn
         }
+        let storedHoldDelay = defaults.object(forKey: Keys.modifierOnlyHoldDelay) != nil
+            ? defaults.double(forKey: Keys.modifierOnlyHoldDelay)
+            : 0.35
+        modifierOnlyHoldDelay = min(max(storedHoldDelay, 0.15), 0.8)
         overlayLastX = defaults.double(forKey: Keys.overlayLastX)
         overlayLastY = defaults.double(forKey: Keys.overlayLastY)
         overlayPositionSaved = Self.loadBool(

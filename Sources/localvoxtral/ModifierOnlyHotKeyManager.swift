@@ -3,9 +3,8 @@ import CoreGraphics
 import Foundation
 
 /// Captures modifier-only key presses (Fn/Globe, Right Command) using
-/// a CGEventTap on flagsChanged events. Distinguishes "tap alone" from
-/// "held as modifier" by checking if any non-modifier key fires before
-/// the modifier is released.
+/// a CGEventTap on flagsChanged events. Differentiates tap (quick press+release)
+/// from hold (press beyond threshold) to support dual dictation modes.
 @MainActor
 final class ModifierOnlyHotKeyManager {
     enum ModifierKey: String, CaseIterable, Identifiable, Codable {
@@ -24,8 +23,15 @@ final class ModifierOnlyHotKeyManager {
         }
     }
 
-    var onPress: (() -> Void)?
-    var onRelease: (() -> Void)?
+    /// Fired when the modifier key is tapped (pressed and released before hold threshold).
+    var onTap: (() -> Void)?
+    /// Fired when the modifier key is held past the hold threshold.
+    var onHoldStart: (() -> Void)?
+    /// Fired when the modifier key is released after a hold.
+    var onHoldRelease: (() -> Void)?
+
+    /// Seconds the modifier must be held before it counts as a hold gesture.
+    var holdThresholdSeconds: Double = 0.35
 
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -38,6 +44,9 @@ final class ModifierOnlyHotKeyManager {
     private nonisolated(unsafe) static var isModifierDown = false
     private nonisolated(unsafe) static var wasInterruptedByKey = false
     nonisolated(unsafe) static var _eventTap: CFMachPort?
+    private nonisolated(unsafe) static var isInHoldState = false
+    private nonisolated(unsafe) static var holdTimerWorkItem: DispatchWorkItem?
+    private nonisolated(unsafe) static var _holdThresholdSeconds: Double = 0.35
 
     func start(modifier: ModifierKey) {
         stop()
@@ -45,6 +54,8 @@ final class ModifierOnlyHotKeyManager {
         Self.shared = self
         Self.isModifierDown = false
         Self.wasInterruptedByKey = false
+        Self.isInHoldState = false
+        Self._holdThresholdSeconds = holdThresholdSeconds
 
         let eventMask: CGEventMask =
             (1 << CGEventType.flagsChanged.rawValue) |
@@ -71,6 +82,8 @@ final class ModifierOnlyHotKeyManager {
     }
 
     func stop() {
+        Self.holdTimerWorkItem?.cancel()
+        Self.holdTimerWorkItem = nil
         if let tap = eventTap {
             CGEvent.tapEnable(tap: tap, enable: false)
         }
@@ -84,6 +97,7 @@ final class ModifierOnlyHotKeyManager {
         Self.shared = nil
         Self.isModifierDown = false
         Self.wasInterruptedByKey = false
+        Self.isInHoldState = false
     }
 
     // Called from the CGEventTap callback (not on main thread)
@@ -103,6 +117,8 @@ final class ModifierOnlyHotKeyManager {
             // This means it's being used AS a modifier, not tapped alone.
             if isModifierDown {
                 wasInterruptedByKey = true
+                holdTimerWorkItem?.cancel()
+                holdTimerWorkItem = nil
             }
             return
         }
@@ -125,26 +141,43 @@ final class ModifierOnlyHotKeyManager {
         }
 
         if isTargetDown && !isModifierDown {
-            // Modifier just pressed
+            // Modifier just pressed — start hold timer
             isModifierDown = true
             wasInterruptedByKey = false
-            DispatchQueue.main.async {
-                Self.shared?.onPress?()
+            isInHoldState = false
+
+            holdTimerWorkItem?.cancel()
+            let workItem = DispatchWorkItem {
+                guard Self.isModifierDown, !Self.wasInterruptedByKey else { return }
+                Self.isInHoldState = true
+                DispatchQueue.main.async {
+                    Self.shared?.onHoldStart?()
+                }
             }
+            holdTimerWorkItem = workItem
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + _holdThresholdSeconds,
+                execute: workItem
+            )
         } else if !isTargetDown && isModifierDown {
             // Modifier just released
             isModifierDown = false
-            let wasTapAlone = !wasInterruptedByKey
-            wasInterruptedByKey = false
-            if !wasTapAlone {
-                // It was used as a modifier combo, fire release
+            holdTimerWorkItem?.cancel()
+            holdTimerWorkItem = nil
+
+            if wasInterruptedByKey {
+                // Used as a modifier combo — no gesture
+                wasInterruptedByKey = false
+            } else if isInHoldState {
+                // Was holding — fire hold release
+                isInHoldState = false
                 DispatchQueue.main.async {
-                    Self.shared?.onRelease?()
+                    Self.shared?.onHoldRelease?()
                 }
             } else {
-                // It was a tap-alone — fire release
+                // Released before threshold — tap
                 DispatchQueue.main.async {
-                    Self.shared?.onRelease?()
+                    Self.shared?.onTap?()
                 }
             }
         }

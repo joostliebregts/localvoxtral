@@ -292,7 +292,7 @@ private struct DictationSettingsPane: View {
             SettingsGroup(title: "Shortcut") {
                 ToggleSettingRow(
                     title: "Single modifier key",
-                    subtitle: "Use a single key (Fn, Right Command) to trigger dictation. No key combo needed. Always triggers overlay mode.",
+                    subtitle: "Tap for overlay buffer, hold for live auto-paste.",
                     isOn: Binding(
                         get: { settings.modifierOnlyHotKeyEnabled },
                         set: { newValue in
@@ -317,6 +317,26 @@ private struct DictationSettingsPane: View {
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
+                    }
+
+                    SettingsFieldRow(title: "Hold delay") {
+                        HStack(spacing: 8) {
+                            Slider(
+                                value: Binding(
+                                    get: { settings.modifierOnlyHoldDelay },
+                                    set: { newValue in
+                                        settings.modifierOnlyHoldDelay = newValue
+                                        viewModel.applyHotKeySettingsChange()
+                                    }
+                                ),
+                                in: 0.15...0.8,
+                                step: 0.05
+                            )
+                            Text("\(Int(settings.modifierOnlyHoldDelay * 1000))ms")
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 44, alignment: .trailing)
+                        }
                     }
                 } else {
                     SettingsFieldRow(title: "Overlay Buffer") {

@@ -24,6 +24,10 @@ final class HotKeyManager {
     /// Mode-aware callback for dual shortcuts. Used by `registerDual(overlay:livePaste:)`.
     var onPressWithMode: ((DictationOutputMode) -> Void)?
 
+    /// Fired when modifier-only hold gesture starts (past threshold).
+    /// Signals push-to-talk semantics with liveAutoPaste mode.
+    var onHoldStart: (() -> Void)?
+
     private var hotKeyRefs: [UInt32: EventHotKeyRef] = [:]
     private var hotKeyHandlerRef: EventHandlerRef?
     private static let hotKeySignature = OSType(0x53565854) // SVXT
@@ -43,12 +47,16 @@ final class HotKeyManager {
 
     /// Register a modifier-only key (Fn, Right Command, etc.) as the hotkey.
     /// This bypasses the Carbon RegisterEventHotKey path entirely.
-    /// Modifier-only always triggers overlay mode (no dual support for single modifier keys).
+    /// Tap triggers overlay buffer (toggle), hold triggers live auto-paste (push-to-talk).
     @discardableResult
-    func registerModifierOnly(_ modifier: ModifierOnlyHotKeyManager.ModifierKey) -> RegistrationResult {
+    func registerModifierOnly(
+        _ modifier: ModifierOnlyHotKeyManager.ModifierKey,
+        holdThreshold: Double = 0.35
+    ) -> RegistrationResult {
         unregister()
         isUsingModifierOnly = true
-        modifierOnlyManager.onPress = { [weak self] in
+        modifierOnlyManager.holdThresholdSeconds = holdThreshold
+        modifierOnlyManager.onTap = { [weak self] in
             guard let self else { return }
             if self.onPressWithMode != nil {
                 self.onPressWithMode?(.overlayBuffer)
@@ -56,7 +64,8 @@ final class HotKeyManager {
                 self.onPress?()
             }
         }
-        modifierOnlyManager.onRelease = { [weak self] in self?.onRelease?() }
+        modifierOnlyManager.onHoldStart = { [weak self] in self?.onHoldStart?() }
+        modifierOnlyManager.onHoldRelease = { [weak self] in self?.onRelease?() }
         modifierOnlyManager.start(modifier: modifier)
         return .success
     }

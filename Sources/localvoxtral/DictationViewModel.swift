@@ -224,6 +224,9 @@ final class DictationViewModel {
     // to be cancelled if the user releases before dictation actually begins.
     @ObservationIgnored
     private var hasActivePushToTalkShortcutSession = false
+    // True when a modifier-only hold gesture started dictation (push-to-talk semantics).
+    @ObservationIgnored
+    private var isModifierOnlyHoldActive = false
 
     init(
         settings: SettingsStore,
@@ -309,6 +312,7 @@ final class DictationViewModel {
         hotKeyManager.onPressWithMode = { [weak self] mode in self?.handleDictationShortcutPress(mode: mode) }
         hotKeyManager.onPress = { [weak self] in self?.handleDictationShortcutPress() }
         hotKeyManager.onRelease = { [weak self] in self?.handleDictationShortcutRelease() }
+        hotKeyManager.onHoldStart = { [weak self] in self?.handleModifierOnlyHoldStart() }
         if startRuntimeServices {
             registerCurrentHotKeys()
         }
@@ -527,6 +531,19 @@ final class DictationViewModel {
     }
 
     private func handleDictationShortcutRelease() {
+        // Modifier-only hold release
+        if isModifierOnlyHoldActive {
+            isModifierOnlyHoldActive = false
+            isPushToTalkShortcutHeld = false
+            if isDictating {
+                stopDictation(reason: "modifier hold release")
+            } else if isConnectingRealtimeSession {
+                statusText = StatusStrings.connectingRealtimeBackend
+            }
+            clearPushToTalkShortcutSessionAttempt()
+            return
+        }
+
         guard isPushToTalkShortcutHeld else { return }
         isPushToTalkShortcutHeld = false
 
@@ -550,6 +567,20 @@ final class DictationViewModel {
             return
         }
         clearPushToTalkShortcutSessionAttempt()
+    }
+
+    /// Modifier-only hold gesture started — use push-to-talk semantics with live auto-paste.
+    private func handleModifierOnlyHoldStart() {
+        sessionOutputMode = .liveAutoPaste
+        isModifierOnlyHoldActive = true
+        isPushToTalkShortcutHeld = true
+        guard !isDictating, !isConnectingRealtimeSession, !isFinalizingStop else { return }
+        hasActivePushToTalkShortcutSession = true
+        startDictation()
+        if !isDictating, !isConnectingRealtimeSession, !isAwaitingMicrophonePermission {
+            hasActivePushToTalkShortcutSession = false
+            isModifierOnlyHoldActive = false
+        }
     }
 
     func shouldCancelPushToTalkStartAfterConnect() -> Bool {
@@ -615,7 +646,10 @@ final class DictationViewModel {
     @discardableResult
     private func registerCurrentHotKeys() -> HotKeyManager.RegistrationResult {
         if settings.modifierOnlyHotKeyEnabled {
-            return hotKeyManager.registerModifierOnly(settings.modifierOnlyHotKeyModifier)
+            return hotKeyManager.registerModifierOnly(
+                settings.modifierOnlyHotKeyModifier,
+                holdThreshold: settings.modifierOnlyHoldDelay
+            )
         }
 
         // Use dual shortcut registration
