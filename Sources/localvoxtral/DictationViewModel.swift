@@ -314,9 +314,9 @@ final class DictationViewModel {
         }
 
         escapeCancelHandler.onCancel = { [weak self] in self?.cancelDictation() }
-        if startRuntimeServices {
-            escapeCancelHandler.start()
-        }
+        // EscapeCancelHandler uses .defaultTap which requires Accessibility and can
+        // interfere with ModifierOnlyHotKeyManager's .listenOnly tap if always running.
+        // Only start/stop around dictation sessions — see startDictation/stopDictation.
 
         mlxStabilizer.onRealtimeInsertion = { [weak self] delta in
             self?.handleMlxRealtimeInsertionDelta(delta)
@@ -870,6 +870,7 @@ final class DictationViewModel {
         flushBufferedAudio()
         isDictating = false
         EscapeCancelHandler.isDictatingRef = false
+        escapeCancelHandler.stop()
         audioDucker.unduck()
         activeIndicator.hide()
 

@@ -139,6 +139,7 @@ extension DictationViewModel {
             isConnectingRealtimeSession = false
             isDictating = true
             EscapeCancelHandler.isDictatingRef = true
+            escapeCancelHandler.start()
             statusText = "Listening..."
             if settings.audioDuckingEnabled {
                 audioDucker.duck(to: Float(settings.audioDuckingLevel))
@@ -777,6 +778,7 @@ extension DictationViewModel {
         isConnectingRealtimeSession = false
         isDictating = false
         EscapeCancelHandler.isDictatingRef = false
+        escapeCancelHandler.stop()
         isAwaitingMicrophonePermission = false
         isCompletingStoppedSession = false
         polishAndCommitTask = nil
