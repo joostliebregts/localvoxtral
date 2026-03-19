@@ -91,27 +91,8 @@ struct StatusPopoverView: View {
             }
             .disabled(!hasLatestSegment)
 
-            Menu("History (\(viewModel.dictationHistory.entries.count))") {
-                if viewModel.dictationHistory.entries.isEmpty {
-                    Text("No dictations yet")
-                } else {
-                    ForEach(viewModel.dictationHistory.entries) { entry in
-                        Button {
-                            let pasteboard = NSPasteboard.general
-                            pasteboard.clearContents()
-                            pasteboard.setString(entry.text, forType: .string)
-                            viewModel.statusText = "Copied from history."
-                        } label: {
-                            Text("\(entry.preview)  ·  \(entry.timeAgo)")
-                        }
-                    }
-
-                    Divider()
-
-                    Button("Clear History") {
-                        viewModel.dictationHistory.clear()
-                    }
-                }
+            Button("Open History...") {
+                NotificationCenter.default.post(name: .openDictationHistory, object: nil)
             }
 
             Divider()
@@ -162,4 +143,8 @@ struct StatusPopoverView: View {
         }
         NSWorkspace.shared.open(url)
     }
+}
+
+extension Notification.Name {
+    static let openDictationHistory = Notification.Name("openDictationHistory")
 }

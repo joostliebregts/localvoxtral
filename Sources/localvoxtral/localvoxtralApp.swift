@@ -5,11 +5,14 @@ import SwiftUI
 struct localvoxtralApp: App {
     @State private var settingsStore: SettingsStore
     @State private var viewModel: DictationViewModel
+    @State private var historyWindowController: DictationHistoryWindowController?
 
     init() {
         let settings = SettingsStore()
         settingsStore = settings
-        viewModel = DictationViewModel(settings: settings)
+        let vm = DictationViewModel(settings: settings)
+        viewModel = vm
+        historyWindowController = DictationHistoryWindowController(history: vm.dictationHistory)
     }
 
     var body: some Scene {
