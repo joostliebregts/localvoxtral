@@ -140,7 +140,9 @@ extension DictationViewModel {
             if settings.audioDuckingEnabled {
                 audioDucker.duck(to: Float(settings.audioDuckingLevel))
             }
-            activeIndicator.show()
+            if isLiveAutoPasteModeEnabled {
+                activeIndicator.show()
+            }
             restartAudioSendTask()
             restartCommitTask()
             if isLiveAutoPasteModeEnabled {

@@ -54,6 +54,22 @@ struct StatusPopoverView: View {
 
             Divider()
 
+            Menu("Output Mode: \(viewModel.settings.dictationOutputMode.displayName)") {
+                ForEach(DictationOutputMode.allCases) { mode in
+                    Button {
+                        viewModel.settings.dictationOutputMode = mode
+                    } label: {
+                        if viewModel.settings.dictationOutputMode == mode {
+                            Label(mode.displayName, systemImage: "checkmark")
+                        } else {
+                            Text(mode.displayName)
+                        }
+                    }
+                }
+            }
+
+            Divider()
+
             Button("Settings…") {
                 NSApp.activate(ignoringOtherApps: true)
                 openSettings()

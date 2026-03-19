@@ -61,7 +61,9 @@ final class DictationOverlayController {
         panel.hasShadow = false
         panel.level = .statusBar
         panel.hidesOnDeactivate = false
-        panel.ignoresMouseEvents = true
+        panel.ignoresMouseEvents = false
+        panel.isMovableByWindowBackground = true
+        panel.isMovable = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
 
         let initialView = DictationOverlayView(
@@ -124,7 +126,16 @@ final class DictationOverlayController {
             height: min(contentHeight, maximumPanelHeight)
         )
 
-        positionPanel(near: snapshot.anchor, contentSize: size)
+        if panel.isVisible {
+            // Panel already showing — keep X position, just update height
+            // This allows user-dragged position to persist
+            var frame = panel.frame
+            frame.size = size
+            panel.setFrame(frame, display: true)
+        } else {
+            positionPanel(near: snapshot.anchor, contentSize: size)
+        }
+
         applyFrameViewMask()
         panel.orderFrontRegardless()
         let anchorRect = snapshot.anchor.targetRect
