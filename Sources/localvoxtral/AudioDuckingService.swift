@@ -10,14 +10,88 @@ import os
 /// support software volume control (e.g. HDMI/DisplayPort monitors):
 ///
 /// 1. Try CoreAudio VirtualMainVolume (headphones, built-in speakers)
-/// 2. Fall back to pausing common music apps (Spotify, Music) via NSAppleScript
-/// 3. Resume paused apps on unduck
+/// 2. Duck DDC monitor volume via BetterDisplay binary (when `useDDC` is true and BetterDisplay is installed)
+/// 3. Fall back to pausing common music apps (Spotify, Music) via NSAppleScript
+/// 4. Resume paused apps on unduck
 final class AudioDuckingService: @unchecked Sendable {
     private let lock = NSLock()
     private var _originalVolume: Float?
     private var _fadeTask: Task<Void, Never>?
     private var _pausedApps: [String] = []
     private var _volumeControlAvailable = false
+    private var _ddcOriginalVolume: Float?
+    private var _ddcDucked = false
+
+    // MARK: - DDC (BetterDisplay)
+
+    static let betterDisplayPath = "/Applications/BetterDisplay.app/Contents/MacOS/BetterDisplay"
+
+    static func isBetterDisplayInstalled() -> Bool {
+        FileManager.default.fileExists(atPath: betterDisplayPath)
+    }
+
+    /// Duck all DDC-capable monitor volumes to `targetFraction` of current.
+    /// Returns true if DDC ducking succeeded (at least one monitor responded).
+    @discardableResult
+    func duckViaDDC(to targetFraction: Float) -> Bool {
+        guard Self.isBetterDisplayInstalled() else { return false }
+
+        // Get current volume(s)
+        guard let current = runBetterDisplay(args: ["get", "-volume"]),
+              !current.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return false }
+
+        // BetterDisplay returns comma-separated values for multiple monitors.
+        // Parse the first value to determine the original level.
+        let parts = current.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(separator: ",")
+            .compactMap { Float($0.trimmingCharacters(in: .whitespaces)) }
+        guard let firstVolume = parts.first, firstVolume > 0 else { return false }
+
+        let targetVolume = firstVolume * max(0.0, min(1.0, targetFraction))
+        let targetString = String(format: "%.4f", targetVolume)
+
+        guard runBetterDisplay(args: ["set", "-volume=\(targetString)"]) != nil else {
+            return false
+        }
+
+        lock.lock()
+        _ddcOriginalVolume = firstVolume
+        _ddcDucked = true
+        lock.unlock()
+        return true
+    }
+
+    /// Restore DDC monitor volume to what it was before ducking.
+    func unduckViaDDC() {
+        lock.lock()
+        let original = _ddcOriginalVolume
+        _ddcOriginalVolume = nil
+        _ddcDucked = false
+        lock.unlock()
+
+        guard let original, Self.isBetterDisplayInstalled() else { return }
+        let targetString = String(format: "%.4f", original)
+        _ = runBetterDisplay(args: ["set", "-volume=\(targetString)"])
+    }
+
+    @discardableResult
+    private func runBetterDisplay(args: [String]) -> String? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: Self.betterDisplayPath)
+        process.arguments = args
+
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = Pipe()  // suppress stderr
+
+        process.launch()
+        process.waitUntilExit()
+
+        guard process.terminationStatus == 0 else { return nil }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        return String(data: data, encoding: .utf8)
+    }
 
     private static let fadeSteps = 10
     private static let fadeStepDuration: TimeInterval = 0.03
@@ -33,17 +107,24 @@ final class AudioDuckingService: @unchecked Sendable {
          "tell application \"Music\" to player state as string"),
     ]
 
-    /// Duck audio to the target level, or pause music apps if volume control unavailable.
-    func duck(to targetFraction: Float) {
+    /// Duck audio to the target level.
+    ///
+    /// Strategy order:
+    /// 1. CoreAudio VirtualMainVolume (headphones, built-in speakers) — smooth fade
+    /// 2. DDC monitor volume via BetterDisplay (HDMI/DisplayPort) — when `useDDC` is true
+    /// 3. Pause music apps (Spotify, Music) — final fallback
+    func duck(to targetFraction: Float, useDDC: Bool = true) {
         lock.lock()
         _fadeTask?.cancel()
         _pausedApps = []
         _volumeControlAvailable = false
+        _ddcDucked = false
+        _ddcOriginalVolume = nil
 
         if let deviceID = defaultOutputDeviceID(),
            let currentVolume = getVolume(deviceID: deviceID)
         {
-            // Volume control works — use smooth fade
+            // Strategy 1: CoreAudio volume control works — use smooth fade
             _volumeControlAvailable = true
             if _originalVolume == nil {
                 _originalVolume = currentVolume
@@ -65,9 +146,14 @@ final class AudioDuckingService: @unchecked Sendable {
             _fadeTask = task
             lock.unlock()
         } else {
-            // No volume control (HDMI/DP) — pause music apps instead
             lock.unlock()
-            pauseRunningMusicApps()
+            // Strategy 2: Try DDC via BetterDisplay
+            if useDDC, duckViaDDC(to: targetFraction) {
+                // DDC succeeded — nothing more to do
+            } else {
+                // Strategy 3: No volume control at all — pause music apps
+                pauseRunningMusicApps()
+            }
         }
     }
 
@@ -79,6 +165,7 @@ final class AudioDuckingService: @unchecked Sendable {
         if _volumeControlAvailable, let originalVolume = _originalVolume,
            let deviceID = defaultOutputDeviceID()
         {
+            // Reverse strategy 1: fade CoreAudio volume back up
             let currentVolume = getVolume(deviceID: deviceID) ?? originalVolume
             _originalVolume = nil
             _volumeControlAvailable = false
@@ -96,7 +183,14 @@ final class AudioDuckingService: @unchecked Sendable {
             lock.lock()
             _fadeTask = task
             lock.unlock()
+        } else if _ddcDucked {
+            // Reverse strategy 2: restore DDC monitor volume
+            _originalVolume = nil
+            _volumeControlAvailable = false
+            lock.unlock()
+            unduckViaDDC()
         } else {
+            // Reverse strategy 3: resume paused music apps
             _originalVolume = nil
             _volumeControlAvailable = false
             let appsToResume = _pausedApps

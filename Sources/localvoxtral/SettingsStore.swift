@@ -167,6 +167,7 @@ final class SettingsStore {
         static let replacementDictionaryEnabled = "settings.replacement_dictionary_enabled"
         static let audioDuckingEnabled = "settings.audio_ducking_enabled"
         static let audioDuckingLevel = "settings.audio_ducking_level"
+        static let audioDuckingUseDDC = "settings.audio_ducking_use_ddc"
         static let modifierOnlyHotKeyEnabled = "settings.modifier_only_hotkey_enabled"
         static let modifierOnlyHotKeyModifier = "settings.modifier_only_hotkey_modifier"
         static let overlayLastX = "settings.overlay_last_x"
@@ -289,6 +290,12 @@ final class SettingsStore {
                 min(max(audioDuckingLevel, 0.0), 1.0),
                 forKey: Keys.audioDuckingLevel)
         }
+    }
+
+    /// When true, duck HDMI/DisplayPort monitor volume via BetterDisplay DDC
+    /// instead of falling back to pausing music apps.
+    var audioDuckingUseDDC: Bool {
+        didSet { defaults.set(audioDuckingUseDDC, forKey: Keys.audioDuckingUseDDC) }
     }
 
     var modifierOnlyHotKeyEnabled: Bool {
@@ -475,6 +482,8 @@ final class SettingsStore {
             ? defaults.double(forKey: Keys.audioDuckingLevel)
             : 0.2
         audioDuckingLevel = min(max(storedDuckingLevel, 0.0), 1.0)
+        audioDuckingUseDDC = Self.loadBool(
+            defaults: defaults, key: Keys.audioDuckingUseDDC, fallback: true)
         modifierOnlyHotKeyEnabled = Self.loadBool(
             defaults: defaults, key: Keys.modifierOnlyHotKeyEnabled, fallback: false)
         if let storedModifier = defaults.string(forKey: Keys.modifierOnlyHotKeyModifier),
