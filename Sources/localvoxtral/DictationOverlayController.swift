@@ -311,6 +311,10 @@ final class DictationOverlayController {
         let singleLineHeight = ceil(bodyFont.ascender - bodyFont.descender + bodyFont.leading)
 
         let displayText = text.trimmed.isEmpty ? "" : text
+        // Must match DictationOverlayView.maxScrollableHeight exactly:
+        // 4 lines of body text + 8pt spacing
+        let maxScrollableBodyHeight = singleLineHeight * 4 + 8
+
         let bodyHeight: CGFloat
         if displayText.isEmpty {
             bodyHeight = singleLineHeight
@@ -320,7 +324,8 @@ final class DictationOverlayController {
                 options: [.usesLineFragmentOrigin, .usesFontLeading],
                 attributes: [.font: bodyFont]
             )
-            bodyHeight = max(ceil(rect.height), singleLineHeight)
+            let measuredHeight = max(ceil(rect.height), singleLineHeight)
+            bodyHeight = min(measuredHeight, maxScrollableBodyHeight)
         }
 
         // drag handle + header + spacing + body + padding
