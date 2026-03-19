@@ -137,6 +137,7 @@ extension DictationViewModel {
             isConnectingRealtimeSession = false
             isDictating = true
             statusText = "Listening..."
+            activeIndicator.show()
             restartAudioSendTask()
             restartCommitTask()
             if isLiveAutoPasteModeEnabled {
