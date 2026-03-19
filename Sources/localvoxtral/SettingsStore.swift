@@ -169,6 +169,9 @@ final class SettingsStore {
         static let audioDuckingLevel = "settings.audio_ducking_level"
         static let modifierOnlyHotKeyEnabled = "settings.modifier_only_hotkey_enabled"
         static let modifierOnlyHotKeyModifier = "settings.modifier_only_hotkey_modifier"
+        static let overlayLastX = "settings.overlay_last_x"
+        static let overlayLastY = "settings.overlay_last_y"
+        static let overlayPositionSaved = "settings.overlay_position_saved"
     }
 
     private let defaults: UserDefaults
@@ -290,6 +293,18 @@ final class SettingsStore {
         didSet {
             defaults.set(modifierOnlyHotKeyModifier.rawValue, forKey: Keys.modifierOnlyHotKeyModifier)
         }
+    }
+
+    var overlayLastX: Double {
+        didSet { defaults.set(overlayLastX, forKey: Keys.overlayLastX) }
+    }
+
+    var overlayLastY: Double {
+        didSet { defaults.set(overlayLastY, forKey: Keys.overlayLastY) }
+    }
+
+    var overlayPositionSaved: Bool {
+        didSet { defaults.set(overlayPositionSaved, forKey: Keys.overlayPositionSaved) }
     }
 
     init(
@@ -431,6 +446,10 @@ final class SettingsStore {
         } else {
             modifierOnlyHotKeyModifier = .fn
         }
+        overlayLastX = defaults.double(forKey: Keys.overlayLastX)
+        overlayLastY = defaults.double(forKey: Keys.overlayLastY)
+        overlayPositionSaved = Self.loadBool(
+            defaults: defaults, key: Keys.overlayPositionSaved, fallback: false)
     }
 
     // MARK: - Init Helpers

@@ -238,7 +238,7 @@ final class DictationViewModel {
             let anchorResolver = OverlayAnchorResolver()
             self.overlayBufferCoordinator = OverlayBufferSessionCoordinator(
                 stateMachine: OverlayBufferStateMachine(),
-                renderer: DictationOverlayController(),
+                renderer: DictationOverlayController(settings: settings),
                 anchorResolver: anchorResolver
             )
         }

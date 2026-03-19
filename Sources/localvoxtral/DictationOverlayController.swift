@@ -52,6 +52,7 @@ final class DictationOverlayController {
     private let panelWidth: CGFloat = 420
     private let maximumPanelHeight: CGFloat = 420
     private let cornerRadius: CGFloat = 12
+    private let settings: SettingsStore
 
     /// Locked placement state for the current session. Set on first render,
     /// cleared on hide. Prevents the panel from flipping between above/below
@@ -65,7 +66,8 @@ final class DictationOverlayController {
     private var lockedPlacement: Placement?
     private var lockedOriginX: CGFloat?
 
-    init() {
+    init(settings: SettingsStore) {
+        self.settings = settings
         panel = NonActivatingDraggablePanel(
             contentRect: NSRect(x: 0, y: 0, width: 420, height: 120),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -152,6 +154,16 @@ final class DictationOverlayController {
             var frame = panel.frame
             frame.size = size
             panel.setFrame(frame, display: true)
+        } else if settings.overlayPositionSaved {
+            // Restore the panel to the user's last dragged position
+            let savedX = CGFloat(settings.overlayLastX)
+            let savedY = CGFloat(settings.overlayLastY)
+            lockedOriginX = savedX
+            lockedPlacement = .above(topEdgeY: savedY + size.height)
+            panel.setFrame(
+                NSRect(origin: CGPoint(x: savedX, y: savedY), size: size),
+                display: true
+            )
         } else {
             positionPanel(near: snapshot.anchor, contentSize: size)
         }
@@ -166,9 +178,19 @@ final class DictationOverlayController {
     }
 
     func hide() {
+        saveCurrentPosition()
         lockedPlacement = nil
         lockedOriginX = nil
         panel.orderOut(nil)
+    }
+
+    /// Saves the panel's current origin to settings for cross-session persistence.
+    func saveCurrentPosition() {
+        guard panel.isVisible else { return }
+        let origin = panel.frame.origin
+        settings.overlayLastX = Double(origin.x)
+        settings.overlayLastY = Double(origin.y)
+        settings.overlayPositionSaved = true
     }
 
     /// Position the overlay panel near the given anchor point.
