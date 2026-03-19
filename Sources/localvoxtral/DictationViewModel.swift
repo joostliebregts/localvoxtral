@@ -147,6 +147,8 @@ final class DictationViewModel {
     @ObservationIgnored
     let audioDucker = AudioDuckingService()
     @ObservationIgnored
+    let activeIndicator = DictationActiveIndicatorController()
+    @ObservationIgnored
     let overlayBufferCoordinator: OverlayBufferSessionCoordinating
     @ObservationIgnored
     var preResolvedOverlayAnchor: OverlayAnchor?
@@ -728,6 +730,7 @@ final class DictationViewModel {
         flushBufferedAudio()
         isDictating = false
         audioDucker.unduck()
+        activeIndicator.hide()
 
         guard finalizeRemainingAudio else {
             activeRealtimeClient().disconnect()
