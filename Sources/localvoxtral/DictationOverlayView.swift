@@ -134,15 +134,35 @@ struct DictationOverlayView: View {
             }
             .frame(height: 16)
 
-            Text(displayText)
-                .font(.system(size: bodyFontSize))
-                .foregroundStyle(.primary)
-                .fixedSize(horizontal: false, vertical: true)
+            ScrollViewReader { proxy in
+                ScrollView(.vertical, showsIndicators: true) {
+                    VStack(spacing: 0) {
+                        Text(displayText)
+                            .font(.system(size: bodyFontSize))
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(
+                                maxWidth: .infinity,
+                                minHeight: minimumBodyTextHeight,
+                                alignment: .topLeading
+                            )
+
+                        // Invisible anchor for scroll-to-bottom
+                        Color.clear
+                            .frame(height: 1)
+                            .id("bottom")
+                    }
+                }
                 .frame(
                     maxWidth: .infinity,
-                    minHeight: minimumBodyTextHeight,
-                    alignment: .topLeading
+                    minHeight: minimumBodyTextHeight
                 )
+                .onChange(of: text) { _, _ in
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        proxy.scrollTo("bottom", anchor: .bottom)
+                    }
+                }
+            }
 
             if let errorMessage, !errorMessage.trimmed.isEmpty {
                 Text(errorMessage)
