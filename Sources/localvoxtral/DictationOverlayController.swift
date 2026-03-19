@@ -27,9 +27,27 @@ private final class OverlayContainerView: NSView {
     override var isOpaque: Bool { false }
 }
 
+/// A panel that accepts mouse events for dragging but never steals
+/// keyboard focus or becomes the key/main window. This prevents
+/// interference with Accessibility-based text insertion.
+private final class NonActivatingDraggablePanel: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+
+    override func resignKey() {
+        super.resignKey()
+        // Immediately resign if somehow we got key status
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        // Only allow dragging, don't forward other mouse events
+        performDrag(with: event)
+    }
+}
+
 @MainActor
 final class DictationOverlayController {
-    private let panel: NSPanel
+    private let panel: NonActivatingDraggablePanel
     private let hostingView: TransparentHostingView<DictationOverlayView>
     private let panelWidth: CGFloat = 420
     private let maximumPanelHeight: CGFloat = 420
@@ -48,7 +66,7 @@ final class DictationOverlayController {
     private var lockedOriginX: CGFloat?
 
     init() {
-        panel = NSPanel(
+        panel = NonActivatingDraggablePanel(
             contentRect: NSRect(x: 0, y: 0, width: 420, height: 120),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
@@ -61,11 +79,10 @@ final class DictationOverlayController {
         panel.hasShadow = false
         panel.level = .statusBar
         panel.hidesOnDeactivate = false
-        // Default: ignore mouse events so clicks pass through to the app below.
-        // The panel is made draggable via enableDragging()/disableDragging()
-        // which temporarily accepts mouse events during an Option+drag.
-        panel.ignoresMouseEvents = true
-        panel.isMovableByWindowBackground = true
+        // NonActivatingDraggablePanel handles dragging via mouseDown override
+        // while canBecomeKey/canBecomeMain return false, preventing focus theft.
+        panel.ignoresMouseEvents = false
+        panel.isMovableByWindowBackground = false
         panel.isMovable = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
 
