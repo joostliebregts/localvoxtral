@@ -20,6 +20,20 @@ struct StatusPopoverView: View {
         return viewModel.isDictating ? "Stop Dictation" : "Start Dictation"
     }
 
+    private var statusIcon: String {
+        switch viewModel.realtimeSessionIndicatorState {
+        case .connected: return "circle.fill"
+        case .recentFailure: return "exclamationmark.circle.fill"
+        case .idle:
+            return viewModel.isNetworkConnected ? "circle" : "wifi.slash"
+        }
+    }
+
+    private var modeIcon: String {
+        viewModel.settings.dictationOutputMode == .overlayBuffer
+            ? "text.bubble" : "keyboard"
+    }
+
     var body: some View {
         Group {
             Button(dictationButtonTitle) {
@@ -28,6 +42,31 @@ struct StatusPopoverView: View {
                 }
             }
             .disabled(viewModel.isFinalizingStop || viewModel.isConnectingRealtimeSession)
+
+            Divider()
+
+            // Output mode — flat toggle buttons, no submenu
+            Button {
+                viewModel.settings.dictationOutputMode = .overlayBuffer
+            } label: {
+                if viewModel.settings.dictationOutputMode == .overlayBuffer {
+                    Label("Overlay Buffer", systemImage: "checkmark")
+                } else {
+                    Text("Overlay Buffer")
+                }
+            }
+
+            Button {
+                viewModel.settings.dictationOutputMode = .liveAutoPaste
+            } label: {
+                if viewModel.settings.dictationOutputMode == .liveAutoPaste {
+                    Label("Live Auto-Paste", systemImage: "checkmark")
+                } else {
+                    Text("Live Auto-Paste")
+                }
+            }
+
+            Divider()
 
             Menu("Microphone") {
                 if viewModel.availableInputDevices.isEmpty {
@@ -56,7 +95,6 @@ struct StatusPopoverView: View {
                 Menu("History (\(viewModel.dictationHistory.entries.count))") {
                     ForEach(viewModel.dictationHistory.entries) { entry in
                         Button {
-                            // Copy to clipboard on click
                             let pasteboard = NSPasteboard.general
                             pasteboard.clearContents()
                             pasteboard.setString(entry.text, forType: .string)
@@ -76,17 +114,6 @@ struct StatusPopoverView: View {
 
             Divider()
 
-            Picker("Output Mode", selection: Binding(
-                get: { viewModel.settings.dictationOutputMode },
-                set: { viewModel.settings.dictationOutputMode = $0 }
-            )) {
-                ForEach(DictationOutputMode.allCases) { mode in
-                    Text(mode.displayName).tag(mode)
-                }
-            }
-
-            Divider()
-
             Button("Settings…") {
                 NSApp.activate(ignoringOtherApps: true)
                 openSettings()
@@ -101,26 +128,15 @@ struct StatusPopoverView: View {
 
             Divider()
 
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(connectionStatusColor)
-                    .frame(width: 8, height: 8)
-                Text("Status: \(viewModel.statusText)")
-                    .foregroundStyle(.secondary)
-            }
+            // Status — use Label with system image (menu-compatible)
+            Label("Status: \(viewModel.statusText)", systemImage: statusIcon)
 
             if !viewModel.isNetworkConnected {
-                HStack(spacing: 6) {
-                    Image(systemName: "wifi.slash")
-                        .foregroundStyle(.red)
-                    Text("Network: Disconnected")
-                        .foregroundStyle(.red)
-                }
+                Label("Network: Disconnected", systemImage: "wifi.slash")
             }
 
             if let lastError = viewModel.lastError {
                 Text(lastError)
-                    .foregroundStyle(.red)
             }
 
             Divider()
@@ -135,17 +151,6 @@ struct StatusPopoverView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             viewModel.refreshAccessibilityTrustState()
-        }
-    }
-
-    private var connectionStatusColor: Color {
-        switch viewModel.realtimeSessionIndicatorState {
-        case .connected:
-            return .green
-        case .recentFailure:
-            return .red
-        case .idle:
-            return viewModel.isNetworkConnected ? .gray : .red
         }
     }
 
