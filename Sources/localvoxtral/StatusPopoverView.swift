@@ -68,8 +68,22 @@ struct StatusPopoverView: View {
 
             Divider()
 
-            Text("Status: \(viewModel.statusText)")
-                .foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(connectionStatusColor)
+                    .frame(width: 8, height: 8)
+                Text("Status: \(viewModel.statusText)")
+                    .foregroundStyle(.secondary)
+            }
+
+            if !viewModel.isNetworkConnected {
+                HStack(spacing: 6) {
+                    Image(systemName: "wifi.slash")
+                        .foregroundStyle(.red)
+                    Text("Network: Disconnected")
+                        .foregroundStyle(.red)
+                }
+            }
 
             if let lastError = viewModel.lastError {
                 Text(lastError)
@@ -88,6 +102,17 @@ struct StatusPopoverView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             viewModel.refreshAccessibilityTrustState()
+        }
+    }
+
+    private var connectionStatusColor: Color {
+        switch viewModel.realtimeSessionIndicatorState {
+        case .connected:
+            return .green
+        case .recentFailure:
+            return .red
+        case .idle:
+            return viewModel.isNetworkConnected ? .gray : .red
         }
     }
 

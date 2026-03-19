@@ -98,6 +98,7 @@ final class DictationViewModel {
     var isDictating = false
     var isFinalizingStop = false
     var isConnectingRealtimeSession = false
+    var isNetworkConnected = true
     var realtimeSessionIndicatorState: RealtimeSessionIndicatorState = .idle
     var transcriptText = ""
     var livePartialText = ""
@@ -442,6 +443,7 @@ final class DictationViewModel {
     // MARK: - Network
 
     private func handleNetworkChange(connected: Bool) {
+        isNetworkConnected = connected
         if connected {
             debugLog("network restored")
             if !isDictating, !isFinalizingStop, !isConnectingRealtimeSession,
