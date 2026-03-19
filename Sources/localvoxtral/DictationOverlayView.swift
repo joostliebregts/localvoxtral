@@ -173,6 +173,7 @@ struct DictationOverlayView: View {
                             .frame(height: 1)
                             .id("bottom")
                     }
+                    .padding(.bottom, 12)
                 }
                 .scrollDisabled(textHeight <= maxScrollableHeight)
                 .frame(

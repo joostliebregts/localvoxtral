@@ -328,8 +328,9 @@ final class DictationOverlayController {
             bodyHeight = min(measuredHeight, maxScrollableBodyHeight)
         }
 
-        // drag handle + header + spacing + body + padding
-        var total = verticalPadding + dragHandleHeight + headerHeight + vStackSpacing + bodyHeight
+        // drag handle + spacing + header + spacing + body + padding
+        // VStack has 3 children (handle, header, scrollview) = 2 spacing gaps
+        var total = verticalPadding + dragHandleHeight + vStackSpacing + headerHeight + vStackSpacing + bodyHeight
 
         if let errorMessage, !errorMessage.trimmed.isEmpty {
             let errorFont = NSFont.systemFont(ofSize: errorFontSize)

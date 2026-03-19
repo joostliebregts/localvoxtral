@@ -37,6 +37,7 @@ final class ModifierOnlyHotKeyManager {
     private nonisolated(unsafe) static var shared: ModifierOnlyHotKeyManager?
     private nonisolated(unsafe) static var isModifierDown = false
     private nonisolated(unsafe) static var wasInterruptedByKey = false
+    nonisolated(unsafe) static var _eventTap: CFMachPort?
 
     func start(modifier: ModifierKey) {
         stop()
@@ -61,6 +62,7 @@ final class ModifierOnlyHotKeyManager {
         }
 
         eventTap = tap
+        Self._eventTap = tap
         runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
         if let source = runLoopSource {
             CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
@@ -76,6 +78,7 @@ final class ModifierOnlyHotKeyManager {
             CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, .commonModes)
         }
         eventTap = nil
+        Self._eventTap = nil
         runLoopSource = nil
         Self._targetModifier = nil
         Self.shared = nil
@@ -85,6 +88,14 @@ final class ModifierOnlyHotKeyManager {
 
     // Called from the CGEventTap callback (not on main thread)
     nonisolated static func handleEvent(_ proxy: CGEventTapProxy, _ type: CGEventType, _ event: CGEvent) {
+        // macOS disables listen-only taps after focus loss or timeout — re-enable
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            if let tap = _eventTap {
+                CGEvent.tapEnable(tap: tap, enable: true)
+            }
+            return
+        }
+
         guard Self.shared != nil, let target = Self._targetModifier else { return }
 
         if type == .keyDown {
