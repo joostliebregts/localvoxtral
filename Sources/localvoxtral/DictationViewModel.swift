@@ -169,6 +169,10 @@ final class DictationViewModel {
     @ObservationIgnored
     var recentFailureResetTask: Task<Void, Never>?
     @ObservationIgnored
+    var reconnectTask: Task<Void, Never>?
+    @ObservationIgnored
+    var isReconnecting = false
+    @ObservationIgnored
     var finalizationWatchdogTask: Task<Void, Never>?
     @ObservationIgnored
     var isShowingConnectionFailureAlert = false
@@ -334,6 +338,7 @@ final class DictationViewModel {
         stopFinalizationTask?.cancel()
         connectTimeoutTask?.cancel()
         recentFailureResetTask?.cancel()
+        reconnectTask?.cancel()
         finalizationWatchdogTask?.cancel()
         startupPermissionTask?.cancel()
         polishAndCommitTask?.cancel()
@@ -723,6 +728,9 @@ final class DictationViewModel {
         commitTask = nil
         audioSendTask?.cancel()
         audioSendTask = nil
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        isReconnecting = false
         healthMonitor.stop()
         isAwaitingMicrophonePermission = false
 

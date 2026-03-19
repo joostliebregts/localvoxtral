@@ -204,6 +204,76 @@ extension DictationViewModel {
         )
     }
 
+    // MARK: - Reconnection
+
+    func startReconnectTask() {
+        reconnectTask?.cancel()
+        reconnectTask = Task { @MainActor [weak self] in
+            await self?.performReconnectAttempts()
+        }
+    }
+
+    private func performReconnectAttempts() async {
+        let maxAttempts = 5
+        let backoffBase: TimeInterval = 1.0
+
+        for attempt in 1...maxAttempts {
+            guard isDictating, isReconnecting, !Task.isCancelled else { return }
+
+            let delay = backoffBase * pow(1.5, Double(attempt - 1))
+            debugLog("reconnect attempt \(attempt)/\(maxAttempts) in \(String(format: "%.1f", delay))s")
+            try? await Task.sleep(for: .seconds(delay))
+
+            guard isDictating, isReconnecting, !Task.isCancelled else { return }
+
+            guard networkMonitor.isConnected else {
+                statusText = "Waiting for network..."
+                continue
+            }
+
+            guard let provider = sessionProvider,
+                  let endpoint = settings.resolvedWebSocketURL(for: provider)
+            else {
+                continue
+            }
+
+            let model = sessionModelName ?? settings.effectiveModelName(for: provider)
+            let client = activeRealtimeClient()
+
+            do {
+                statusText = "Reconnecting (attempt \(attempt))..."
+                try client.connect(configuration: .init(
+                    endpoint: endpoint,
+                    apiKey: settings.trimmedAPIKey,
+                    model: model,
+                    transcriptionDelayMilliseconds: provider == .mlxAudio
+                        ? settings.mlxAudioTranscriptionDelayMilliseconds
+                        : nil
+                ))
+                // handleConnectedEvent will resume audio streaming on success
+                return
+            } catch {
+                debugLog("reconnect attempt \(attempt) failed: \(error.localizedDescription)")
+                continue
+            }
+        }
+
+        // All attempts exhausted — stop dictation
+        guard isDictating else { return }
+        isReconnecting = false
+        microphone.stop()
+        isDictating = false
+        finishStoppedSession(promotePendingSegment: true)
+        let message = "Connection lost. Dictation stopped after reconnect attempts."
+        statusText = message
+        lastError = message
+        logConnectionFailure(
+            message: message,
+            technicalDetails: "Exhausted \(maxAttempts) reconnect attempts."
+        )
+        markRecentConnectionFailureIndicator()
+    }
+
     // MARK: - Audio Pipeline
 
     func restartCommitTask() {

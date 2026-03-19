@@ -38,6 +38,23 @@ extension DictationViewModel {
 
     private func handleConnectedEvent() {
         cancelConnectTimeout()
+
+        // Handle reconnect: WebSocket is back, resume audio streaming.
+        if isReconnecting, isDictating {
+            isReconnecting = false
+            reconnectTask?.cancel()
+            reconnectTask = nil
+            setRealtimeIndicatorConnected()
+            statusText = "Listening..."
+            debugLog("reconnected — resuming audio send from buffer")
+            // Buffer has accumulated audio during disconnect.
+            // Restart send/commit tasks to drain it.
+            restartAudioSendTask()
+            restartCommitTask()
+            healthMonitor.start(microphone: microphone, callbacks: makeHealthMonitorCallbacks())
+            return
+        }
+
         if isConnectingRealtimeSession {
             if shouldCancelPushToTalkStartAfterConnect() {
                 abortConnectingSession()
@@ -74,24 +91,20 @@ extension DictationViewModel {
             setRealtimeIndicatorIdle()
             return
         }
+
+        // Keep microphone running — audio continues to buffer locally.
+        // Stop send/commit tasks (no WebSocket to send to).
         commitTask?.cancel()
         commitTask = nil
         audioSendTask?.cancel()
         audioSendTask = nil
         healthMonitor.stop()
-        isAwaitingMicrophonePermission = false
-        microphone.stop()
-        isDictating = false
-        finishStoppedSession(promotePendingSegment: true)
-        let message = "Connection lost. Dictation stopped."
-        statusText = message
-        lastError = message
-        logConnectionFailure(
-            message: message,
-            technicalDetails:
-                "Realtime websocket disconnected unexpectedly during active dictation."
-        )
-        markRecentConnectionFailureIndicator()
+
+        // Attempt reconnection instead of stopping dictation.
+        isReconnecting = true
+        statusText = "Reconnecting..."
+        debugLog("WebSocket disconnected during dictation, attempting reconnect")
+        startReconnectTask()
     }
 
     private func handleStatusEvent(_ message: String) {
