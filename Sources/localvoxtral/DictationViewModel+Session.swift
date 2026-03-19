@@ -646,6 +646,16 @@ extension DictationViewModel {
         overlayCommitOutcome: OverlayBufferCommitOutcome?,
         shouldCommitOverlay: Bool
     ) {
+        // Save to history before clearing session data
+        let historyText = (currentDictationEventText.isEmpty ? lastFinalSegment : currentDictationEventText)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !historyText.isEmpty {
+            dictationHistory.add(
+                text: historyText,
+                outputMode: sessionMode.displayName
+            )
+        }
+
         isFinalizingStop = false
         isConnectingRealtimeSession = false
         isCompletingStoppedSession = false

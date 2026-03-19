@@ -91,8 +91,10 @@ struct StatusPopoverView: View {
             }
             .disabled(!hasLatestSegment)
 
-            if !viewModel.dictationHistory.entries.isEmpty {
-                Menu("History (\(viewModel.dictationHistory.entries.count))") {
+            Menu("History (\(viewModel.dictationHistory.entries.count))") {
+                if viewModel.dictationHistory.entries.isEmpty {
+                    Text("No dictations yet")
+                } else {
                     ForEach(viewModel.dictationHistory.entries) { entry in
                         Button {
                             let pasteboard = NSPasteboard.general
