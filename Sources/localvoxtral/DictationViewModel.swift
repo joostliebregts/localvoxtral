@@ -146,6 +146,8 @@ final class DictationViewModel {
     let mlxStabilizer = MlxHypothesisStabilizer()
     let dictationHistory = DictationHistory()
     @ObservationIgnored
+    private(set) var historyWindowController: DictationHistoryWindowController!
+    @ObservationIgnored
     let audioDucker = AudioDuckingService()
     @ObservationIgnored
     let activeIndicator = DictationActiveIndicatorController()
@@ -335,6 +337,7 @@ final class DictationViewModel {
             registerLifecycleObservers()
             requestStartupPermissionsIfNeeded()
         }
+        historyWindowController = DictationHistoryWindowController(history: dictationHistory)
     }
 
     @MainActor
