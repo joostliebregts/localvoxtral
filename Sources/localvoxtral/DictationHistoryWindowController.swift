@@ -108,6 +108,8 @@ private struct HistoryEntryRow: View {
     let entry: DictationHistory.Entry
     let onDelete: () -> Void
 
+    @State private var showCopied = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(entry.text)
@@ -123,16 +125,23 @@ private struct HistoryEntryRow: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("Copy") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(entry.text, forType: .string)
+                if showCopied {
+                    Text("Copied!")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.green)
                 }
-                .buttonStyle(.plain)
-                .font(.system(size: 11))
-                .foregroundStyle(.blue)
             }
         }
         .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(entry.text, forType: .string)
+            showCopied = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                showCopied = false
+            }
+        }
         .contextMenu {
             Button("Copy") {
                 NSPasteboard.general.clearContents()
