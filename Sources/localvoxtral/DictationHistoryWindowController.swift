@@ -28,6 +28,7 @@ final class DictationHistoryWindowController {
     }
 
     func showWindow() {
+        NSApp.activate(ignoringOtherApps: true)
         if let existingPanel = panel, existingPanel.isVisible {
             existingPanel.makeKeyAndOrderFront(nil)
             return

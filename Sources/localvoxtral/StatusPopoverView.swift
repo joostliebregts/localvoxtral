@@ -92,6 +92,7 @@ struct StatusPopoverView: View {
             .disabled(!hasLatestSegment)
 
             Button("Open History...") {
+                NSApp.activate(ignoringOtherApps: true)
                 NotificationCenter.default.post(name: .openDictationHistory, object: nil)
             }
 
