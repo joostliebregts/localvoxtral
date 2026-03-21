@@ -142,7 +142,7 @@ extension DictationViewModel {
             escapeCancelHandler.start()
             statusText = "Listening..."
             if settings.audioDuckingEnabled {
-                audioDucker.duck(to: Float(settings.audioDuckingLevel))
+                audioDucker.duck(to: Float(settings.audioDuckingLevel), fadeOutDuration: settings.audioDuckingFadeOutDuration)
             }
             if isLiveAutoPasteModeEnabled {
                 activeIndicator.show()

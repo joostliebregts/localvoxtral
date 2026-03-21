@@ -92,8 +92,13 @@ struct StatusPopoverView: View {
             .disabled(!hasLatestSegment)
 
             Button("Open History...") {
-                NSApp.activate(ignoringOtherApps: true)
-                NotificationCenter.default.post(name: .openDictationHistory, object: nil)
+                // DispatchQueue.main.async ensures this runs AFTER the menu-style
+                // MenuBarExtra has fully dismissed and deactivated the app.
+                // Calling showWindow() synchronously loses the race — the menu
+                // deactivation makes the panel invisible again.
+                DispatchQueue.main.async {
+                    viewModel.historyWindowController.showWindow()
+                }
             }
 
             Divider()

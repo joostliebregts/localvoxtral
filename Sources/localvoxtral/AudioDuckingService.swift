@@ -169,7 +169,7 @@ final class AudioDuckingService: @unchecked Sendable {
     /// 1. CoreAudio VirtualMainVolume (headphones, built-in speakers) — smooth fade
     /// 2. DDC monitor volume via BetterDisplay (HDMI/DisplayPort) — when `useDDC` is true
     /// 3. Pause music apps (Spotify, Music) — final fallback
-    func duck(to targetFraction: Float, useDDC: Bool = true) {
+    func duck(to targetFraction: Float, fadeOutDuration: TimeInterval = 0.5, useDDC: Bool = true) {
         lock.lock()
         _fadeTask?.cancel()
         _fadeGeneration += 1 // cancel any in-progress fade
@@ -202,7 +202,8 @@ final class AudioDuckingService: @unchecked Sendable {
                 await self.fadeVolume(
                     deviceID: deviceID,
                     from: startVolume,
-                    to: targetVolume
+                    to: targetVolume,
+                    duration: fadeOutDuration
                 )
             }
 

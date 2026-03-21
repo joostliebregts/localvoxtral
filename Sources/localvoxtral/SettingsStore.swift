@@ -169,6 +169,7 @@ final class SettingsStore {
         static let audioDuckingLevel = "settings.audio_ducking_level"
         static let audioDuckingUseDDC = "settings.audio_ducking_use_ddc"
         static let audioDuckingFadeInDuration = "settings.audio_ducking_fade_in_duration"
+        static let audioDuckingFadeOutDuration = "settings.audio_ducking_fade_out_duration"
         static let modifierOnlyHotKeyEnabled = "settings.modifier_only_hotkey_enabled"
         static let modifierOnlyHotKeyModifier = "settings.modifier_only_hotkey_modifier"
         static let modifierOnlyHoldDelay = "settings.modifier_only_hold_delay"
@@ -303,6 +304,11 @@ final class SettingsStore {
     /// Duration in seconds for the volume fade-in after dictation stops (0.3–5.0).
     var audioDuckingFadeInDuration: Double {
         didSet { defaults.set(audioDuckingFadeInDuration, forKey: Keys.audioDuckingFadeInDuration) }
+    }
+
+    /// Duration in seconds for the volume fade-out when dictation starts (0.3–3.0).
+    var audioDuckingFadeOutDuration: Double {
+        didSet { defaults.set(audioDuckingFadeOutDuration, forKey: Keys.audioDuckingFadeOutDuration) }
     }
 
     var modifierOnlyHotKeyEnabled: Bool {
@@ -500,6 +506,10 @@ final class SettingsStore {
             ? defaults.double(forKey: Keys.audioDuckingFadeInDuration)
             : 1.5
         audioDuckingFadeInDuration = min(max(storedFadeIn, 0.3), 5.0)
+        let storedFadeOut = defaults.object(forKey: Keys.audioDuckingFadeOutDuration) != nil
+            ? defaults.double(forKey: Keys.audioDuckingFadeOutDuration)
+            : 0.5
+        audioDuckingFadeOutDuration = min(max(storedFadeOut, 0.3), 3.0)
         modifierOnlyHotKeyEnabled = Self.loadBool(
             defaults: defaults, key: Keys.modifierOnlyHotKeyEnabled, fallback: false)
         if let storedModifier = defaults.string(forKey: Keys.modifierOnlyHotKeyModifier),
